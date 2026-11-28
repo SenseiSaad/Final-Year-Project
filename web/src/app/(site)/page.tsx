@@ -1,5 +1,6 @@
 import { Closing } from "@/components/landing/Closing";
 import { Faq } from "@/components/landing/Faq";
+import { Founders } from "@/components/landing/Founders";
 import { Hero } from "@/components/landing/Hero";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { ProductTour } from "@/components/landing/ProductTour";
@@ -28,6 +29,7 @@ export default function Home() {
       <Roles />
       <WorkspaceSection />
       <Security maxFileMb={facts.maxFileMb} />
+      <Founders />
       <Faq facts={facts} />
       <Closing />
       <ScrollReveal />

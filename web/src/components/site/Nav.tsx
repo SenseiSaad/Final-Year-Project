@@ -18,6 +18,7 @@ const links = [
   { id: "product", href: "/#product", label: "Product" },
   { id: "workspace", href: "/#workspace", label: "Workspace" },
   { id: "security", href: "/#security", label: "Security" },
+  { id: "founders", href: "/#founders", label: "Founders" },
   { id: "faq", href: "/#faq", label: "FAQ" },
 ];
 

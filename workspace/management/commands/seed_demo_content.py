@@ -920,6 +920,7 @@ class DemoSeeder:
         self.roles = {role.code: role for role in WorkspaceRole.objects.all()}
         self.depts = {dept.name: dept for dept in Department.objects.all()}
         self.people = {p.username: p for p in DemoPersona.objects.select_related("role", "department")}
+        self.fill_profiles()
 
     def schedule_structure(self):
         for index, (name, description) in enumerate(DEPARTMENT_DESCRIPTIONS.items()):
@@ -974,6 +975,16 @@ class DemoSeeder:
                 "department": member.department.name if member.department else "", "active": member.is_active,
             }
         append_audit(Actor(actor_persona), event_type, "member", member.pk, details)
+
+    def fill_profiles(self):
+        """Profile details (used to fill forms and letters) for everyone who has none yet."""
+        for person in DemoPersona.objects.filter(employee_id="").select_related("role", "department").order_by("pk"):
+            person.employee_id = f"HL-{person.pk:03d}"
+            person.email = f"{person.username}@harbourline.example"
+            person.phone = f"0300-55{person.pk:02d}{(person.pk * 37) % 100:02d}{(person.pk * 11) % 100:02d}"
+            person.designation = person.designation or person.role.name
+            person.address = person.address or "Harbourline House, Korangi Industrial Area, Karachi"
+            person.save()
 
     def create_member(self, spec):
         username, name, role, dept, reports, managed = spec

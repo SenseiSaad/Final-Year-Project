@@ -8,10 +8,12 @@ db_path = "data/docutrust.db"                                 # SQLite database 
 ollama_host = "http://127.0.0.1:11434"                        # Local Ollama API URL (offline, no cloud calls)
 
 [models]
-chat_model = "qwen2.5:0.5b"                                   # Default local chat LLM (alternatives: qwen3.5:0.8b, llama3.2:3b, qwen3:0.6b)
+chat_model = "smollm2:135m"                                   # Smallest local model; replies in about 5-6s on this machine
 embed_model = "nomic-embed-text"                              # Default embedding model (upgrade: bge-m3; requires re-index)
 temperature = 0.1                                             # Lower temperature keeps answers strict and factual
-num_ctx = 4096                                                # Context token budget sent to Ollama per question
+num_ctx = 2048                                                # Context token budget sent to Ollama per question
+num_predict = 64                                              # Cap reply tokens so the 135M model stays fast
+num_thread = 4                                                # Physical cores; more threads made this CPU slower
 
 [rag]
 chunk_size = 500                                              # Approximate characters per indexed text chunk
@@ -49,7 +51,7 @@ hash_chain = true                                             # Link each audit 
 
 [legal]
 # Facts shown on the Privacy and Terms pages. Leave a value empty ("") and the page marks it "To be confirmed".
-operator_name = ""                                            # Person or team that runs this website
-contact_email = ""                                            # Inbox for privacy and early-access questions
-country = ""                                                  # Country whose law governs the Terms
-effective_date = ""                                           # Date the current Privacy and Terms take effect, e.g. "1 December 2026"
+operator_name = "Saad Waseem (founder), M Akmal and M Talha (co-founders)"  # People who run this website
+contact_email = "saad@saadops.site"                           # Inbox for privacy and early-access questions
+country = "Pakistan"                                          # Country whose law governs the Terms
+effective_date = "28 November 2026"                           # Date the current Privacy and Terms take effect

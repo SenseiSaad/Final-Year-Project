@@ -24,7 +24,7 @@ type Failure = { question: string; message: string };
 
 const STORAGE_KEY = "docutrust.model";
 
-const EXAMPLES = ["How many unused leave days can I carry into next year?", "When does a travel expense need approval?", "Can I work from home on Fridays?"];
+const EXAMPLES = ["How many unused leave days can I carry into next year?", "When does a travel expense need approval?", "Can I work from home on Fridays?", "Write a leave application for 2 to 4 December, I have a family wedding", "Draft an email to Finance asking for my travel reimbursement of PKR 18,500"];
 
 function readStoredChoice(models: ModelCatalog): Choice {
   try {

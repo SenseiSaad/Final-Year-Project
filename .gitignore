@@ -36,9 +36,6 @@ pnpm-debug.log*
 # Frontend snapshot (OG) — local rollback copy, not part of the repo
 /og-frontend/
 
-# Archived new-landing attempt
-/new-frontend/
-
 # Local IDE, agent scratch & desktop launchers
 .ccode/
 .claude/
@@ -54,6 +51,3 @@ Thumbs.db
 
 # Saved copy of the original frontend (also in git history at c9461c0)
 /original-frontend/
-
-# Frontend replaced on 2026-11-26 (kept for reference; also saved as /original-frontend/ and in git at c9461c0)
-/web-replaced/

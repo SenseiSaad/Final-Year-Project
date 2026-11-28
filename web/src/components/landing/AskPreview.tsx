@@ -127,32 +127,34 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
           </div>
         </div>
 
-        <aside className="border-t border-line bg-deep/60 p-5 md:border-l md:border-t-0" aria-label="Sources">
-          <p className="text-[13px] font-medium">Sources</p>
-          {phase === "done" ? (
-            <ul className="mt-3 grid grid-cols-1 gap-3">
-              {fileNames.map((name) => {
-                const passages = Object.values(sample.sources).filter((p) => fileOf(p.ref) === name);
-                return (
-                  <li key={name} className={cn("animate-[rise-in_340ms_var(--ease-soft)_both] border-l-2 pl-3 transition-colors duration-300", active === name ? "border-ink" : "border-line")}>
-                    <p className="font-mono text-[12px] leading-[18px] text-ink">{name}</p>
-                    <p className="mt-1 text-[13px] leading-[20px] text-ink-3">{sample.files[name]}</p>
-                    <p className="mt-2 text-[12px] text-ink-3">Used in the answer</p>
-                    {passages.map((p) => (
-                      <p key={p.ref} className="mt-1 text-[13px] leading-[20px] text-ink-2">
-                        <span className="font-mono text-[11px] text-ink-3">p. {p.ref.split(" | ")[1]} </span>
-                        {p.text.split(p.highlight)[0]}
-                        <mark className="rounded-[3px] bg-mark px-0.5 text-ink">{p.highlight}</mark>
-                        {p.text.split(p.highlight)[1]}
-                      </p>
-                    ))}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="mt-3 text-[13px] leading-[21px] text-ink-3">Once the answer finishes, each file it used is listed here with what it contains and the passage taken from it.</p>
-          )}
+        <aside className="flex max-h-[20rem] flex-col border-t border-line bg-deep/60 p-5 md:max-h-[18.75rem] md:border-l md:border-t-0" aria-label="Sources">
+          <p className="shrink-0 text-[13px] font-medium">Sources</p>
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong [&::-webkit-scrollbar-track]:bg-transparent">
+            {phase === "done" ? (
+              <ul className="grid grid-cols-1 gap-3">
+                {fileNames.map((name) => {
+                  const passages = Object.values(sample.sources).filter((p) => fileOf(p.ref) === name);
+                  return (
+                    <li key={name} className={cn("animate-[rise-in_340ms_var(--ease-soft)_both] border-l-2 pl-3 transition-colors duration-300", active === name ? "border-ink" : "border-line")}>
+                      <p className="font-mono text-[12px] leading-[18px] text-ink">{name}</p>
+                      <p className="mt-1 text-[13px] leading-[20px] text-ink-3">{sample.files[name]}</p>
+                      <p className="mt-2 text-[12px] text-ink-3">Used in the answer</p>
+                      {passages.map((p) => (
+                        <p key={p.ref} className="mt-1 text-[13px] leading-[20px] text-ink-2">
+                          <span className="font-mono text-[11px] text-ink-3">p. {p.ref.split(" | ")[1]} </span>
+                          {p.text.split(p.highlight)[0]}
+                          <mark className="rounded-[3px] bg-mark px-0.5 text-ink">{p.highlight}</mark>
+                          {p.text.split(p.highlight)[1]}
+                        </p>
+                      ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-[13px] leading-[21px] text-ink-3">Once the answer finishes, each file it used is listed here with what it contains and the passage taken from it.</p>
+            )}
+          </div>
         </aside>
       </div>
 

@@ -76,6 +76,12 @@ class DemoPersona(models.Model):
     managed_departments = models.ManyToManyField(
         Department, blank=True, related_name="managers"
     )
+    # Profile details used to fill forms and letters
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    designation = models.CharField(max_length=120, blank=True)
+    employee_id = models.CharField(max_length=40, blank=True)
+    address = models.CharField(max_length=300, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -175,6 +181,8 @@ class AIMessage(models.Model):
     content = models.TextField()
     status = models.CharField(max_length=12, choices=Status.choices, blank=True)
     citations = models.JSONField(default=list, blank=True)
+    # Set when the reply is a drafted form, letter or email (its template name)
+    draft_title = models.CharField(max_length=80, blank=True)
     provider = models.CharField(max_length=30, blank=True)
     model = models.CharField(max_length=120, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -342,3 +350,17 @@ class Announcement(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class AttendanceRecord(models.Model):
+    """One check-in and optional check-out per member per day."""
+
+    member = models.ForeignKey(DemoPersona, on_delete=models.CASCADE, related_name="attendance")
+    day = models.DateField()
+    check_in = models.DateTimeField()
+    check_out = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-day", "-id"]
+        constraints = [models.UniqueConstraint(fields=["member", "day"], name="one_attendance_per_day")]

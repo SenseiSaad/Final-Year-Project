@@ -155,7 +155,7 @@ export function EarlyAccessDialog() {
         </button>
         <h2 className="font-serif text-[32px] leading-[1.1] tracking-[-0.02em]">Request early access</h2>
         <p className="mt-3 max-w-[30rem] text-[15px] leading-[24px] text-ink-2">
-          Tell us about your team. We keep the request on our own server, read it ourselves, and reply by email. No payment details are asked for.
+          Tell us about your team. We keep the request in the DocuTrust database, read it ourselves, and reply by email. No payment details are asked for.
         </p>
         <div className="mt-7">
           <Form key={round} onDone={() => setOpen(false)} />

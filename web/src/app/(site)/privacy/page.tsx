@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { Fact, LegalPage } from "@/components/legal/LegalPage";
+import { TransitionLink } from "@/components/motion/TransitionLink";
 import { legal } from "@/lib/facts";
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ const sections = [
   { id: "website", label: "What this website collects" },
   { id: "use", label: "How we use it" },
   { id: "keep", label: "How long we keep it" },
+  { id: "security", label: "Security" },
   { id: "workspace", label: "Documents in a workspace" },
   { id: "cloud", label: "Optional cloud chat" },
   { id: "rights", label: "Your rights" },
@@ -38,11 +40,16 @@ export default function PrivacyPage() {
       </p>
 
       <h2 id="website">What this website collects</h2>
+      <p>
+        This website is hosted by Vercel. Vercel receives and logs requests made to the site, including IP addresses,
+        as part of running it. The early-access form is handled by the DocuTrust application server described below.
+      </p>
       <h3>When you request early access</h3>
       <p>
         The request form asks for your full name, work email, organisation, team size, the plan you are interested in
-        and an optional note. We store these details in a database on our own server. They are not sent to any
-        mailing, analytics or advertising service.
+        and an optional note. We store these details in the DocuTrust database on the Django application server that
+        runs the request form. The hosting provider and region for that server are to be decided. We do not send the
+        details to any mailing, analytics or advertising service.
       </p>
       <h3>Cookies and browser storage</h3>
       <ul>
@@ -60,21 +67,22 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Visitors to the public site receive no cookies. We do not use analytics, advertising, tracking pixels or social
-        media plugins. Fonts, scripts and icons are served from our own server, so visiting this site does not contact
-        any third party.
+        Visitors to the public site receive no cookies from us. We do not use analytics, advertising, tracking pixels
+        or social media plugins. Fonts, scripts and icons are served with the site rather than loaded from a
+        third-party CDN.
       </p>
       <h3>Server logs</h3>
       <p>
-        Like most web servers, ours may record the IP address, time and page of each request for troubleshooting and
-        security. These logs are not combined with form data or used to profile visitors.
+        Our host and application server may record the IP address, time and page of each request for troubleshooting
+        and security. We keep our own server logs for up to 30 days. Vercel keeps its own request logs under its
+        privacy policy. Logs are not combined with form data or used to profile visitors.
       </p>
 
       <h2 id="use">How we use your information</h2>
       <ul>
         <li>To reply to your early-access request and arrange a pilot.</li>
         <li>To understand which kinds of teams need DocuTrust, using the team size and plan fields.</li>
-        <li>To keep the website secure.</li>
+        <li>To run the website and keep it secure, including through Vercel and the application server.</li>
       </ul>
       <p>
         We do not sell, rent or share your details, and we do not add you to a newsletter. We handle form data because
@@ -83,32 +91,47 @@ export default function PrivacyPage() {
 
       <h2 id="keep">How long we keep it</h2>
       <p>
-        We keep an early-access request for up to 12 months after our last contact with you, then delete it. You can
-        ask us to delete it sooner at any time.
+        We keep an early-access request for up to 12 months after our last contact with you, then delete it. Server
+        logs are kept for up to 30 days. You can ask us to delete your request sooner at any time.
+      </p>
+
+      <h2 id="security">Security</h2>
+      <p>
+        Access to early-access requests and to the admin area is limited to the operator. Traffic between your browser
+        and this site is encrypted with HTTPS. The admin area requires a sign-in and protects forms with a security
+        cookie.
+      </p>
+      <p>
+        If a breach affects your personal data, we will tell you without undue delay, explain what happened and what
+        you can do about it.
       </p>
 
       <h2 id="workspace">Documents in a DocuTrust workspace</h2>
       <p>
         The DocuTrust workspace runs on a computer chosen by the organisation that installs it. Uploaded documents, the
         search index, questions, answers and the activity ledger are stored in a local database on that computer. By
-        default none of it is sent to us or to any other service.
+        default none of it is sent to us or to any other service. The workspace software sends no usage data, crash
+        reports or telemetry to us.
       </p>
       <p>
-        The organisation running the workspace decides who has accounts, which documents are uploaded and how long
-        they are kept, and it is responsible for that data. Questions about it should go to that organisation&apos;s
-        administrator.
+        For workspace data, the organisation that installs the workspace is the controller. It decides who has
+        accounts, which documents are uploaded and how long they are kept, and it is responsible for that data. We
+        receive workspace data only if the organisation sends it to us for support, and we use it only to answer that
+        request. Questions about workspace data should go to that organisation&apos;s administrator.
       </p>
       <p>
         The activity ledger records who uploaded, shared, asked or changed what, and when. It exists so the
-        organisation can check its own records, and it cannot be edited without detection.
+        organisation can check its own records, and it is designed so that changes are detectable.
       </p>
 
       <h2 id="cloud">Optional cloud chat</h2>
       <p>
         An administrator can switch the chat step to Google Gemini. While this is on, each question and the passages
-        found for it are sent to Google to write the answer, under Google&apos;s own terms and privacy policy. The
-        workspace shows a notice on every screen while cloud chat is active. Search indexing always stays on the local
-        machine.
+        found for it are sent to Google to write the answer, under Google&apos;s own terms and privacy policy. Whether
+        Google stores or uses this data depends on the Google Cloud plan or API tier the administrator has chosen;
+        free tiers may use submitted data to improve Google&apos;s models. Administrators handling sensitive documents
+        should use a paid API tier or keep chat on the local model. The workspace shows a notice on every screen while
+        cloud chat is active. Search indexing always stays on the local machine.
       </p>
 
       <h2 id="rights">Your rights</h2>
@@ -117,7 +140,7 @@ export default function PrivacyPage() {
         You can also object to how we use it. Email us at {email} and we will reply within 30 days. If you are not
         satisfied, you may complain to the data protection authority in your country.
       </p>
-      <p>This website is not directed at children under 16, and we do not knowingly collect their data.</p>
+      <p>This website is not directed at anyone under 18, and we do not knowingly collect their data.</p>
 
       <h2 id="changes">Changes to this policy</h2>
       <p>
@@ -132,6 +155,10 @@ export default function PrivacyPage() {
         {email}
         <br />
         <Fact value={legal.country} label="Country" />
+      </p>
+      <p>
+        How you may use the website and the software is set out in our{" "}
+        <TransitionLink href="/terms">Terms of service</TransitionLink>.
       </p>
     </LegalPage>
   );

@@ -1,0 +1,34 @@
+NEW JOINER ONBOARDING CHECKLIST
+Owner: Human Resources
+
+BEFORE THE FIRST DAY
+- Signed offer letter and contract received.
+- CNIC copy, two photographs and bank details received.
+- Employee record created in the HR portal.
+- Seat, ID card and access card requested.
+- Email, chat account and laptop prepared by IT.
+- Payroll record created by Finance.
+
+FIRST DAY
+- 9:30 am: welcome by HR, ID card issued, building tour.
+- 10:30 am: IT hands over the laptop and completes MFA enrolment.
+- 12:00 pm: lunch with the team.
+- Warehouse and dispatch staff attend safety induction before entering the floor.
+- Line manager explains the first week and assigns a buddy.
+
+FIRST WEEK
+- Read and acknowledge the Leave, Travel and Expense, Remote Work and Information Security policies in the HR portal.
+- Meet the heads of the departments you work with most.
+- Complete the security awareness course within two weeks.
+
+30, 60 AND 90 DAYS
+- Check-in with your line manager at 30 and 60 days.
+- Probation review at 90 days. HR sends the confirmation letter after sign-off.
+
+DEPARTMENT ITEMS
+- Finance: finance system access approved by the Finance Controller after the security course.
+- Warehouse and dispatch: safety shoes and high-visibility vest issued on day one.
+- Drivers: licence and medical fitness certificate checked before the first route.
+
+IF SOMETHING IS MISSING
+Tell HR and IT by 10:00 am on the first day. IT aims to fix missing access within four working hours.

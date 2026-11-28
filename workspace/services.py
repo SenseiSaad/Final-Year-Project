@@ -164,7 +164,9 @@ def citation(index, chunk):
 def ask(actor, thread, question, provider, model):
     """Retrieve from permitted documents, answer with the chosen provider, persist and audit."""
     docs = accessible_documents(actor)
-    ranked = rank_chunks(permitted_chunks([d.pk for d in docs]), question)
+    # One passage keeps the 135M local model inside the demo's reply budget.
+    limit = 1 if provider == "local" else 5
+    ranked = rank_chunks(permitted_chunks([d.pk for d in docs]), question, limit=limit)
     sources = [chunk for _score, chunk in ranked]
     audit = {
         "question": question,

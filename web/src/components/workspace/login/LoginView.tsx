@@ -60,7 +60,7 @@ export function LoginView() {
   function enter() {
     setBusy(true);
     signIn();
-    window.setTimeout(() => go("/workspace"), 380);
+    window.setTimeout(() => go("/workspace", { mark: true }), 380);
   }
 
   const name = admin?.display_name ?? "Administrator";

@@ -1,6 +1,4 @@
-import { PageEnter } from "@/components/motion/PageEnter";
-
-/* Every workspace screen fades in when it opens */
+/* Workspace sections open in place; the liquid page transition is for site pages only. */
 export default function WorkspaceTemplate({ children }: { children: React.ReactNode }) {
-  return <PageEnter className="min-h-full">{children}</PageEnter>;
+  return <div className="min-h-full">{children}</div>;
 }

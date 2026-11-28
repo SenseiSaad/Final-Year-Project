@@ -7,7 +7,7 @@
 
 const SIDES = 12;
 
-function blobPath(cx: number, cy: number, radius: number, wobble: number, phase: number) {
+export function blobPath(cx: number, cy: number, radius: number, wobble: number, phase: number) {
   const points: [number, number][] = [];
   for (let i = 0; i < SIDES; i++) {
     const a = (i / SIDES) * Math.PI * 2;

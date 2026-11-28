@@ -73,11 +73,16 @@ These were agreed separately and are part of the build:
 | Contact form | Split contact page; messages are stored locally and listed in Django admin. No email delivery. |
 | Notes and announcements | Private per-person notes (autosaved) and workspace announcements that people with the announcements permission can post, pin and delete. Announcement changes are audited. |
 | Search bar | Command-style search (Ctrl K) over pages, documents (names and text), notes and announcements, plus quick actions. |
+| Forms and letters (2026-11-27) | Seven fixed layouts (leave, resignation, experience letter, salary certificate, expense claim, email, other letter) filled by code from the member's profile plus what they type or say in chat; the model only extracts details and polishes wording. Plain-text output, copy, .txt and .docx download. |
+| Simple attendance | One check-in and check-out per day; people see themselves and everyone below them in the reporting line. |
+| Account | Profile details (used by forms) and a JSON export of the member's own data. |
+| Reporting-line visibility | A person sees people below them, never peers or bosses (Admin sees all). Applied to attendance and person audit timelines. |
 | Frontend redesign (2026-11-26) | New animated Next.js frontend in `web/`: liquid black and white themes with a one-click liquid switch, sign-in page, workspace. The previous frontend is saved in `original-frontend/`. |
 
 ## Out of scope
 
-- Attendance: daily code, QR image, monthly view, holidays, strikes, freezing.
+- Attendance beyond a simple check-in and check-out: daily code, QR image, holidays, strikes, freezing.
+- Payments (JazzCash, Easypaisa, bank transfer): skipped for the 3 December demo.
 - Multi-tenancy, partner or cross-company sharing, billing or plans, document generation.
 - OCR, PPTX or CSV ingestion, extra languages beyond English and Roman Urdu.
 - Five AI providers, cloud deployment, mobile API, user-data migration.

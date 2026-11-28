@@ -54,13 +54,29 @@ def _default_local_model():
         return "llama3.2"
 
 
+def _local_options(temperature):
+    """Keep the small local model inside the demo's reply-time budget."""
+    try:
+        from core.config import load_config
+
+        models = load_config()["models"]
+        return {
+            "temperature": temperature,
+            "num_ctx": int(models.get("num_ctx", 2048)),
+            "num_predict": int(models.get("num_predict", 64)),
+            "num_thread": int(models.get("num_thread", 4)),
+        }
+    except Exception:
+        return {"temperature": temperature, "num_ctx": 2048, "num_predict": 64, "num_thread": 4}
+
+
 def _config(provider):
     env = os.environ.get
     if provider == "gemini":
         models = (
             _split(env("DOCUTRUST_GEMINI_MODELS"))
             or _split(env("DOCUTRUST_GEMINI_MODEL"))
-            or ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+            or ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
         )
         return {
             "label": "Gemini",
@@ -196,11 +212,11 @@ def _post_json(url, payload, headers=None, timeout=60):
         raise ProviderFailure("The provider could not be reached or returned an invalid response.") from None
 
 
-def build_prompt(question, chunks):
+def build_prompt(question, chunks, max_chars=None):
     excerpts = "\n\n".join(
         f"[Source {i}: {chunk.document.title}"
         + (f", page {chunk.page_number}" if chunk.page_number else "")
-        + f"]\n{chunk.text}"
+        + f"]\n{chunk.text[:max_chars] if max_chars else chunk.text}"
         for i, chunk in enumerate(chunks, start=1)
     )
     return f"Document excerpts:\n{excerpts}\n\nQuestion: {question}"
@@ -214,9 +230,15 @@ def _hosted_url(base_url):
 
 def generate_answer(provider, model, question, chunks):
     """Ask the chosen provider for an answer grounded in ``chunks``."""
+    # The tiny local model gets a shorter excerpt so prompt processing stays fast.
+    max_chars = 700 if provider == "local" else None
+    return generate_text(provider, model, SYSTEM_PROMPT, build_prompt(question, chunks, max_chars), temperature=0.1)
+
+
+def generate_text(provider, model, system, prompt, temperature=0.1):
+    """Send one system and one user message to the chosen provider and return its text."""
     cfg = _config(provider)
-    prompt = build_prompt(question, chunks)
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}]
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
 
     if provider == "gemini":
         if not cfg["api_key"]:
@@ -224,9 +246,9 @@ def generate_answer(provider, model, question, chunks):
         result = _post_json(
             f"{cfg['base_url']}/v1beta/models/{urllib.parse.quote(model, safe='-._')}:generateContent",
             {
-                "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.1},
+                "generationConfig": {"temperature": temperature},
             },
             headers={"x-goog-api-key": cfg["api_key"]},
         )
@@ -242,7 +264,7 @@ def generate_answer(provider, model, question, chunks):
             raise ProviderUnavailable(provider, "The hosted provider URL must be http(s) without credentials.")
         result = _post_json(
             _hosted_url(cfg["base_url"]),
-            {"model": model, "temperature": 0.1, "messages": messages},
+            {"model": model, "temperature": temperature, "messages": messages},
             headers={"Authorization": f"Bearer {cfg['api_key']}"},
         )
         try:
@@ -257,7 +279,8 @@ def generate_answer(provider, model, question, chunks):
             {
                 "model": model,
                 "stream": False,
-                "options": {"temperature": 0.1, "num_ctx": 4096},
+                "keep_alive": "1h",
+                "options": _local_options(temperature),
                 "messages": messages,
             },
             timeout=180,

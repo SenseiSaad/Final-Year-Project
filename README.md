@@ -5,7 +5,7 @@ Private document Q&A for small teams: cited answers from your own files, role-sc
 ## What runs where
 
 - `web/` — Next.js 16 website, sign-in page and the responsive workspace UI (deployable to Vercel). Design rules are in `web/DESIGN.md`.
-- `original-frontend/` — saved copy of the previous frontend (2026-11-26, git `c9461c0`). Not started by `run.sh`, not deployed. `web-replaced/` is the same folder as it sat on disk before the swap and can be deleted.
+- `original-frontend/` — saved copy of the previous frontend (2026-11-26, git `c9461c0`). Not started by `run.sh`, not deployed.
 - `workspace/` — Django app behind the workspace: documents and search, AI chat, team rooms, departments and roles, hash-chained audit log, and the Local / Gemini / Hosted provider adapters. Data lives in SQLite; uploads live on the Django host.
 - `docutrust_site/`, `accounts/`, `site_pages/` — Django project, the early-access API and the admin.
 - `core/`, `app.py`, `pages/` — the earlier Streamlit prototype and its retrieval helpers; kept intact and not used by the workspace.

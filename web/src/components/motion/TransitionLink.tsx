@@ -16,7 +16,8 @@ export function TransitionLink({ href, onClick, target, ...props }: ComponentPro
     const url = typeof href === "string" ? href : (href.pathname ?? "");
     if (/^[a-z]+:/i.test(url) && !url.startsWith(window.location.origin)) return;
     event.preventDefault();
-    go(url);
+    const rect = event.currentTarget.getBoundingClientRect();
+    go(url, { origin: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } });
   }
 
   return <Link href={href} target={target} onClick={handle} {...props} />;

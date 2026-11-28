@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Megaphone, MessageSquare, MessagesSquare, Moon, NotebookPen, Plus, ScrollText, Search, ShieldCheck, Sun, Users, LogOut, LayoutGrid } from "lucide-react";
+import { CalendarCheck, FilePenLine, UserRound, FileText, Megaphone, MessageSquare, MessagesSquare, Moon, NotebookPen, Plus, ScrollText, Search, ShieldCheck, Sun, Users, LogOut, LayoutGrid } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useTransitionRouter } from "@/components/motion/TransitionProvider";
@@ -101,6 +101,9 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
       page("documents", "Documents", "/workspace/documents", FileText, "files upload library"),
       page("notes", "Notes", "/workspace/notes", NotebookPen, "scratch"),
       page("announcements", "Announcements", "/workspace/announcements", Megaphone, "notices news"),
+      page("forms", "Forms and letters", "/workspace/forms", FilePenLine, "application leave email letter draft template"),
+      page("attendance", "Attendance", "/workspace/attendance", CalendarCheck, "check in out present"),
+      page("account", "Account", "/workspace/account", UserRound, "profile export data"),
     ];
     if (caps?.manage_members || caps?.manage_roles || caps?.manage_departments) list.push(page("people", "People and roles", "/workspace/people", Users, "members departments permissions"));
     if (caps?.view_audit) list.push(page("audit", "Audit log", "/workspace/audit", ShieldCheck, "activity ledger hash chain verify"));

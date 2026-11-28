@@ -205,6 +205,8 @@ export type ChatMessage = {
   content: string;
   status: "" | "answered" | "refused";
   citations: Citation[];
+  /** Set when the reply is a drafted form, letter or email: the template name */
+  draft_title: string;
   provider: string;
   model: string;
   created_at: string;
@@ -285,4 +287,53 @@ export function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]!.toUpperCase())
     .join("");
+}
+
+
+/* ------------------------------------------------ forms, attendance, account */
+
+export type FormField = { key: string; label: string; required: boolean; hint: string };
+export type FormTemplate = { id: string; name: string; kind: "application" | "letter" | "email" | "form"; fields: FormField[] };
+export type FormDraft = { title: string; text: string; ai: boolean };
+
+export type AttendanceRecord = { id: number; member_id: number; day: string; check_in: string; check_out: string | null; note: string };
+export type AttendancePerson = { id: number; display_name: string; role: string; today: AttendanceRecord | null };
+export type AttendanceView = {
+  today: string;
+  month: string;
+  member_id: number;
+  mine_today: AttendanceRecord | null;
+  records: AttendanceRecord[];
+  people: AttendancePerson[];
+};
+
+export type Account = {
+  username: string;
+  display_name: string;
+  role: string;
+  department: string;
+  email: string;
+  phone: string;
+  designation: string;
+  employee_id: string;
+  address: string;
+  reports_to: string;
+  joined: string;
+};
+
+/** Fetches a file from the workspace API and saves it in the browser */
+export async function downloadFromApi(path: string, filename: string, persona: string, json?: unknown) {
+  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
+  const response = await fetch(`${API_BASE}/api/workspace${path}`, {
+    method: json === undefined ? "GET" : "POST",
+    headers: { "X-Demo-User": persona, ...(json === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: json === undefined ? undefined : JSON.stringify(json),
+  });
+  if (!response.ok) throw await readError(response);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }

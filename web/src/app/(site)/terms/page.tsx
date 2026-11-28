@@ -13,16 +13,18 @@ const sections = [
   { id: "agreement", label: "1. Agreement" },
   { id: "service", label: "2. The service" },
   { id: "early", label: "3. Early access" },
-  { id: "content", label: "4. Your documents" },
-  { id: "answers", label: "5. Answers" },
-  { id: "use", label: "6. Acceptable use" },
-  { id: "third", label: "7. Third-party services" },
-  { id: "ours", label: "8. Our rights" },
-  { id: "liability", label: "9. Warranty and liability" },
-  { id: "ending", label: "10. Ending use" },
-  { id: "law", label: "11. Governing law" },
-  { id: "changes", label: "12. Changes" },
-  { id: "contact", label: "13. Contact" },
+  { id: "accounts", label: "4. Accounts and security" },
+  { id: "content", label: "5. Your documents" },
+  { id: "answers", label: "6. Answers" },
+  { id: "use", label: "7. Acceptable use" },
+  { id: "third", label: "8. Third-party services" },
+  { id: "ours", label: "9. Our rights" },
+  { id: "liability", label: "10. Warranty and liability" },
+  { id: "ending", label: "11. Ending use" },
+  { id: "general", label: "12. General" },
+  { id: "law", label: "13. Governing law" },
+  { id: "changes", label: "14. Changes" },
+  { id: "contact", label: "15. Contact" },
 ];
 
 export default function TermsPage() {
@@ -44,7 +46,7 @@ export default function TermsPage() {
       <p>
         DocuTrust AI is software that indexes documents an organisation provides and answers questions from them, with
         citations to the passages used. It runs on a computer chosen by the organisation and records activity in a
-        tamper-evident ledger.
+        ledger designed so that changes can be detected.
       </p>
 
       <h2 id="early">3. Early access</h2>
@@ -54,22 +56,32 @@ export default function TermsPage() {
         access ends or before any paid plan could apply to you. Nothing becomes payable without your separate
         agreement.
       </p>
+      <p>
+        During early access we do not promise any uptime, response time or support commitment.
+      </p>
 
-      <h2 id="content">4. Your documents</h2>
+      <h2 id="accounts">4. Accounts and security</h2>
+      <p>
+        You must be at least 18 years old to use the service. Keep your sign-in details private and do not share your
+        account. You are responsible for activity that happens under your account. Tell us promptly if you think
+        someone else has used it.
+      </p>
+
+      <h2 id="content">5. Your documents</h2>
       <p>
         You keep all rights to the documents you upload and the questions you ask. We do not receive them unless you
         send them to us. You are responsible for having the right to upload each document and for deciding who in your
         organisation may open it.
       </p>
 
-      <h2 id="answers">5. Answers are a starting point</h2>
+      <h2 id="answers">6. Answers are a starting point</h2>
       <p>
         Answers are written by a language model from the passages DocuTrust finds. They can be incomplete or wrong,
         even with citations. Check the cited passage before relying on an answer, and do not treat answers as legal,
         financial, medical or other professional advice.
       </p>
 
-      <h2 id="use">6. Acceptable use</h2>
+      <h2 id="use">7. Acceptable use</h2>
       <p>You agree not to:</p>
       <ul>
         <li>upload material you have no right to use, or that is unlawful;</li>
@@ -79,20 +91,29 @@ export default function TermsPage() {
         <li>send spam or false information through the request form.</li>
       </ul>
 
-      <h2 id="third">7. Third-party services</h2>
+      <h2 id="third">8. Third-party services</h2>
       <p>
-        DocuTrust uses Ollama to run language models locally. If an administrator enables Google Gemini for chat,
-        questions and the passages found for them are processed by Google under Google&apos;s terms. We do not control
-        those services, and their own terms apply.
+        This website is hosted by Vercel, and early-access form data is stored in the DocuTrust database on an
+        application server whose hosting provider and region are to be decided. DocuTrust uses Ollama to run language
+        models locally. If an administrator enables Google Gemini for chat, questions and the passages found for them
+        are processed by Google under Google&apos;s terms. The administrator who enables Gemini is responsible for
+        having the right to send that data to Google and for choosing a plan that suits it. We do not control these
+        services, and their own terms apply.
       </p>
 
-      <h2 id="ours">8. Our rights</h2>
+      <h2 id="ours">9. Our rights</h2>
       <p>
-        The DocuTrust name, logo, website and software belong to us. These terms let you use them for the service
-        described here, not copy, resell or present them as your own.
+        The DocuTrust name and logo belong to the project team, subject to the intellectual-property policy described
+        below. Ownership of the source code, and the rights to reuse or redistribute it, follow the licence in the
+        project&apos;s repository, if one is published, and the intellectual-property policy of the university to
+        which the project is submitted. That policy is to be decided. Nothing in these terms transfers those rights to
+        you.
+      </p>
+      <p>
+        If you send us suggestions or feedback, we may use them to improve DocuTrust without any obligation to you.
       </p>
 
-      <h2 id="liability">9. Warranty and liability</h2>
+      <h2 id="liability">10. Warranty and liability</h2>
       <p>
         Because DocuTrust is pre-release and free during early access, it is provided “as is”, without warranties of
         any kind, including fitness for a particular purpose. Keep your own copies of important documents. As far as
@@ -100,25 +121,32 @@ export default function TermsPage() {
         use of the service. Nothing in these terms limits liability that cannot be limited by law.
       </p>
 
-      <h2 id="ending">10. Ending use</h2>
+      <h2 id="ending">11. Ending use</h2>
       <p>
         You can stop using DocuTrust at any time and ask us to delete your early-access request. We may suspend access
-        for anyone who breaks these terms. Sections 4, 5, 8 and 9 continue to apply after use ends.
+        for anyone who breaks these terms. Sections 5, 6, 9 and 10 continue to apply after use ends.
       </p>
 
-      <h2 id="law">11. Governing law</h2>
+      <h2 id="general">12. General</h2>
+      <p>
+        If a provision of these terms is found to be unenforceable, the remaining provisions stay in force. If we do
+        not enforce a provision, that is not a waiver of it. These terms and the Privacy policy are the entire
+        agreement between you and us about the service.
+      </p>
+
+      <h2 id="law">13. Governing law</h2>
       <p>
         These terms are governed by the laws of <Fact value={legal.country} label="Country" />, and disputes will be
         handled by the courts there.
       </p>
 
-      <h2 id="changes">12. Changes</h2>
+      <h2 id="changes">14. Changes</h2>
       <p>
         We may update these terms as the service develops. We will post the new version here with a new effective
         date, and for significant changes we will tell early-access teams by email first.
       </p>
 
-      <h2 id="contact">13. Contact</h2>
+      <h2 id="contact">15. Contact</h2>
       <p>
         Questions about these terms go to <Fact value={legal.contactEmail} label="Contact email" />. How we handle
         personal data is described in our <TransitionLink href="/privacy">Privacy policy</TransitionLink>.

@@ -9,6 +9,9 @@ import { Cite } from "@/components/ui/Cite";
 import { cn } from "@/lib/cn";
 import type { ChatMessage, Citation, ProviderInfo } from "@/lib/workspace-api";
 
+import { Card } from "../ui";
+import { DraftActions } from "../forms/DraftActions";
+
 gsap.registerPlugin(useGSAP);
 
 const STOP = new Set(["what", "when", "where", "which", "who", "whom", "how", "does", "with", "that", "this", "from", "have", "your", "about", "there", "their", "would", "could", "should", "into", "than", "then", "they", "them", "will"]);
@@ -122,6 +125,16 @@ export function AnswerMessage({
         <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[24px] text-ink-2">{message.content}</p>
         <p className="mt-2 text-[13px] leading-[20px] text-ink-3">Answers only come from documents this account may open.</p>
       </div>
+    );
+  }
+
+  if (message.draft_title) {
+    return (
+      <Card className={cn("grid min-w-0 gap-4 p-5", fresh && "animate-[rise-in_320ms_var(--ease-soft)_both]")}>
+        <h3 className="break-words text-[14px] font-medium">{message.draft_title}</h3>
+        <div className="whitespace-pre-wrap break-words text-[15px] leading-[24px] text-ink">{message.content}</div>
+        <DraftActions title={message.draft_title} text={message.content} />
+      </Card>
     );
   }
 

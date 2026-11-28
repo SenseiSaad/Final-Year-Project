@@ -8,8 +8,11 @@ import {
   Menu,
   MessageSquare,
   MessagesSquare,
+  CalendarCheck,
   FileText,
+  FilePenLine,
   NotebookPen,
+  UserRound,
   Search,
   ShieldCheck,
   Users,
@@ -50,8 +53,11 @@ function useNav(): NavItem[][] {
     [
       { href: "/workspace/notes", label: "Notes", icon: NotebookPen, show: true },
       { href: "/workspace/announcements", label: "Announcements", icon: Megaphone, show: true },
+      { href: "/workspace/forms", label: "Forms and letters", icon: FilePenLine, show: true },
+      { href: "/workspace/attendance", label: "Attendance", icon: CalendarCheck, show: true },
     ],
     [
+      { href: "/workspace/account", label: "Account", icon: UserRound, show: true },
       { href: "/workspace/people", label: "People and roles", icon: Users, show: !!(caps?.manage_members || caps?.manage_roles || caps?.manage_departments) },
       { href: "/workspace/audit", label: "Audit log", icon: ShieldCheck, show: !!caps?.view_audit },
     ],

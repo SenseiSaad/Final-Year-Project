@@ -17,7 +17,8 @@ from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from . import providers, services
+from .hierarchy import can_view_member
+from . import extras, forms, providers, services
 from .audit import append_audit, people_summary, verify_chain
 from .models import (
     AIThread,
@@ -435,7 +436,7 @@ def thread_json(thread):
 def message_json(message):
     return {
         "id": message.pk, "role": message.kind, "content": message.content, "status": message.status,
-        "citations": message.citations, "provider": message.provider, "model": message.model,
+        "citations": message.citations, "draft_title": message.draft_title, "provider": message.provider, "model": message.model,
         "created_at": message.created_at.isoformat(),
     }
 
@@ -451,7 +452,11 @@ def ask_in_thread(actor, thread, payload):
     except ValueError as exc:
         raise ApiError(str(exc)) from None
     try:
-        user_message, reply = services.ask(actor, thread, question, provider, model)
+        template = forms.detect(question)
+        if template is not None:
+            user_message, reply = extras.draft_in_thread(actor, thread, question, template, provider, model)
+        else:
+            user_message, reply = services.ask(actor, thread, question, provider, model)
     except providers.ProviderUnavailable as exc:
         raise ApiError(str(exc), 503, provider=provider) from None
     except providers.ProviderFailure as exc:
@@ -831,6 +836,8 @@ def audit_summary(request, actor):
 @api("GET", perm="audit.view")
 def audit_user_history(request, actor, member_id):
     member = fetch(DemoPersona, member_id, "Member", members_queryset())
+    if not can_view_member(actor, member):
+        raise ApiError("You can only open timelines for yourself and the people below you.", 403)
     limit, before = page_params(request)
     result = paged_events(AuditEvent.objects.filter(actor=member), limit, before)
     result["total"] = AuditEvent.objects.filter(actor=member).count()
@@ -939,3 +946,15 @@ def announcement_detail(request, actor, announcement_id):
     item.save()
     append_audit(actor, "announcement.update", "announcement", item.pk, {"title": item.title})
     return {"announcement": announcement_json(item)}
+
+
+# ------------------------------------------------- forms, attendance and account
+
+_extra = extras.register(api, ApiError, body, text_field, fetch)
+form_templates = _extra["form_templates"]
+form_generate = _extra["form_generate"]
+form_docx = _extra["form_docx"]
+attendance = _extra["attendance"]
+attendance_check = _extra["attendance_check"]
+account = _extra["account"]
+account_export = _extra["account_export"]

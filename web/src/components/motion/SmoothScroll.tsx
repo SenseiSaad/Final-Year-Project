@@ -12,6 +12,27 @@ gsap.registerPlugin(ScrollTrigger);
 
 let instance: Lenis | null = null;
 
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 4);
+
+/* Used by the transition router so a same-page link glides like a wheel scroll does. */
+export function smoothScrollToElement(el: Element) {
+  if (instance) {
+    instance.scrollTo(el as HTMLElement, { offset: -72, duration: 1.3, easing: easeOut });
+    return;
+  }
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
+
+export function smoothScrollToTop() {
+  if (instance) {
+    instance.scrollTo(0, { duration: 1.1, easing: easeOut });
+    return;
+  }
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+}
+
 /* Used by dialogs so the page behind them does not scroll */
 export function pauseSmoothScroll() {
   instance?.stop();
@@ -48,7 +69,7 @@ export function SmoothScroll() {
       if (!el) return;
       event.preventDefault();
       event.stopPropagation();
-      lenis.scrollTo(el, { offset: -72, duration: 1.3, easing: (t) => 1 - Math.pow(1 - t, 4) });
+      smoothScrollToElement(el);
       history.pushState(null, "", url.hash);
       if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
       el.focus({ preventScroll: true });
