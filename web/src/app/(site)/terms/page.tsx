@@ -93,12 +93,14 @@ export default function TermsPage() {
 
       <h2 id="third">8. Third-party services</h2>
       <p>
-        This website is hosted by Vercel, and early-access form data is stored in the DocuTrust database on an
-        application server whose hosting provider and region are to be decided. DocuTrust uses Ollama to run language
+        This website is hosted by Vercel, and early-access form data is stored in the DocuTrust database on the
+        Django application server. In this demo that server is the same machine that runs the workspace; if it moves
+        to a hosted provider, the Privacy policy will name it before public use. DocuTrust uses Ollama to run language
         models locally. If an administrator enables Google Gemini for chat, questions and the passages found for them
         are processed by Google under Google&apos;s terms. The administrator who enables Gemini is responsible for
-        having the right to send that data to Google and for choosing a plan that suits it. We do not control these
-        services, and their own terms apply.
+        having the right to send that data to Google and for choosing a plan that suits it. An administrator may also
+        enable a Hosted provider (any OpenAI-compatible service); the same responsibility applies. We do not control
+        these services, and their own terms apply.
       </p>
 
       <h2 id="ours">9. Our rights</h2>
@@ -106,8 +108,7 @@ export default function TermsPage() {
         The DocuTrust name and logo belong to the project team, subject to the intellectual-property policy described
         below. Ownership of the source code, and the rights to reuse or redistribute it, follow the licence in the
         project&apos;s repository, if one is published, and the intellectual-property policy of the university to
-        which the project is submitted. That policy is to be decided. Nothing in these terms transfers those rights to
-        you.
+        which the project is submitted. Nothing in these terms transfers those rights to you.
       </p>
       <p>
         If you send us suggestions or feedback, we may use them to improve DocuTrust without any obligation to you.

@@ -4,13 +4,13 @@ Nobody sees a person at their own level or above, whatever their permissions, ex
 the Admin role (the wildcard permission), which has full control by design.
 """
 
-from .models import DemoPersona
+from .models import Membership
 
 
 def subordinate_ids(persona):
     """Everyone below ``persona`` in the reporting line (direct and indirect)."""
     children = {}
-    for pk, boss in DemoPersona.objects.filter(is_active=True).values_list("pk", "reports_to_id"):
+    for pk, boss in Membership.objects.filter(workspace_id=persona.workspace_id, status="active").values_list("pk", "reports_to_id"):
         children.setdefault(boss, []).append(pk)
     found, queue = set(), list(children.get(persona.pk, []))
     while queue:
@@ -29,7 +29,7 @@ def is_full_access(actor):
 def visible_member_ids(actor):
     """Ids of members whose people-level records (attendance, timeline) the actor may open."""
     if is_full_access(actor):
-        return set(DemoPersona.objects.values_list("pk", flat=True))
+        return set(Membership.objects.filter(workspace_id=actor.persona.workspace_id).values_list("pk", flat=True))
     return {actor.persona.pk} | subordinate_ids(actor.persona)
 
 

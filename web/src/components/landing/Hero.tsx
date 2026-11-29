@@ -62,7 +62,8 @@ export function Hero() {
             </span>
           </h1>
           <p data-hero data-hero-fade className="lead mt-7">
-            Answers come only from the files each person is allowed to open, with the passage they came from attached.
+            For HR, legal and finance teams that cannot afford a made-up answer. Answers come only from the files each
+            person is allowed to open, with the passage they came from attached.
           </p>
           <div data-hero data-hero-fade className="mt-10 flex flex-wrap items-center gap-3">
             <TransitionLink href="/login" className={buttonStyles({ size: "lg" })}>

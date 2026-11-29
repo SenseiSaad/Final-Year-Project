@@ -1,25 +1,26 @@
-"""Persona resolution and the permission-first access rules for the demo workspace.
+"""Who is calling, and the permission-first access rules.
 
-Headers only select a synthetic preview persona; they are not authentication.
-The checks below demonstrate role- and scope-based access and must not be
-treated as a security boundary for real documents.
+Every query starts from the caller's workspace; the document and room rules apply after that.
 """
 
 from dataclasses import dataclass
 
 from django.db.models import Count
-from django.utils.text import slugify
 
-from .models import DemoPersona, Department, WorkspaceDocument
+from .models import Membership, Department, WorkspaceDocument
 
 
-class UnknownPersona(Exception):
+class Unauthenticated(Exception):
     pass
 
 
 @dataclass(frozen=True)
 class Actor:
-    persona: DemoPersona
+    persona: Membership
+
+    @property
+    def workspace_id(self):
+        return self.persona.workspace_id
 
     @property
     def role(self):
@@ -38,29 +39,36 @@ class Actor:
 
 
 def resolve_actor(request):
-    """Return the persona named by X-Demo-User, defaulting to the seeded Admin."""
-    raw = request.headers.get("X-Demo-User", "").strip() or "admin"
-    if len(raw) > 80:
-        raise UnknownPersona("Unknown demo persona.")
+    """The active member behind the access cookie (or Bearer token). Raises Unauthenticated."""
+    from . import authn
+
+    raw = request.COOKIES.get(authn.ACCESS_COOKIE)
+    header = request.headers.get("Authorization", "")
+    if not raw and header.startswith("Bearer "):
+        raw = header[7:].strip()
+    user = authn.user_from_access(raw) if raw else None
     persona = (
-        DemoPersona.objects.select_related("role", "department")
-        .filter(username=slugify(raw), is_active=True)
-        .first()
+        Membership.objects.select_related("role", "department", "workspace")
+        .filter(user=user, status=Membership.Status.ACTIVE).first()
+        if user else None
     )
     if persona is None:
-        raise UnknownPersona("Unknown demo persona.")
+        raise Unauthenticated("Sign in to continue.")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not request.headers.get("Authorization"):
+        if request.headers.get(authn.CSRF_HEADER) != authn.CSRF_VALUE:
+            raise Unauthenticated("Missing request header.")
     return Actor(persona)
 
 
-def department_children_map():
+def department_children_map(workspace_id):
     children = {}
-    for dept_id, parent_id in Department.objects.values_list("id", "parent_id"):
+    for dept_id, parent_id in Department.objects.filter(workspace_id=workspace_id).values_list("id", "parent_id"):
         children.setdefault(parent_id, []).append(dept_id)
     return children
 
 
-def with_descendants(department_ids, children=None):
-    children = children if children is not None else department_children_map()
+def with_descendants(department_ids, workspace_id):
+    children = department_children_map(workspace_id)
     found = set(department_ids)
     pending = list(found)
     while pending:
@@ -73,16 +81,9 @@ def with_descendants(department_ids, children=None):
 
 def subordinate_ids(persona):
     """Everyone who reports to ``persona`` directly or through other reports."""
-    reports = {}
-    for member_id, manager_id in DemoPersona.objects.exclude(reports_to=None).values_list("id", "reports_to_id"):
-        reports.setdefault(manager_id, []).append(member_id)
-    found, pending = set(), [persona.pk]
-    while pending:
-        for member_id in reports.get(pending.pop(), []):
-            if member_id not in found and member_id != persona.pk:
-                found.add(member_id)
-                pending.append(member_id)
-    return found
+    from .hierarchy import subordinate_ids as below
+
+    return below(persona)
 
 
 class AccessScope:
@@ -97,7 +98,7 @@ class AccessScope:
         self.view_all_documents = actor.can("documents.view_all")
         self.view_all_rooms = actor.can("rooms.view_all")
         self.managed_ids = with_descendants(
-            persona.managed_departments.values_list("id", flat=True)
+            persona.managed_departments.values_list("id", flat=True), persona.workspace_id
         )
         self.subordinates = subordinate_ids(persona)
 
@@ -131,9 +132,9 @@ class AccessScope:
         return any(m.pk == self.persona_id for m in room.members.all())
 
 
-def document_queryset():
+def document_queryset(actor):
     return (
-        WorkspaceDocument.objects.select_related("department", "owner")
+        WorkspaceDocument.objects.filter(workspace_id=actor.workspace_id).select_related("department", "owner")
         .prefetch_related("role_grants", "department_grants", "persona_grants")
         .annotate(chunk_count=Count("chunks"))
     )
@@ -141,7 +142,7 @@ def document_queryset():
 
 def accessible_documents(actor, scope=None):
     scope = scope or AccessScope(actor)
-    return [doc for doc in document_queryset() if scope.can_access_document(doc)]
+    return [doc for doc in document_queryset(actor) if scope.can_access_document(doc)]
 
 
 def can_assign_permissions(actor, permissions):

@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.urls import path
 
 from site_pages import views as site_views
+from workspace import auth_views as a
 from workspace import views as w
 
 # The public website lives in web/ (Next.js). Django serves early-access, the admin
@@ -14,6 +15,19 @@ def root(request):
 urlpatterns = [
     path("", root, name="root"),
     path("api/early-access/", site_views.early_access, name="early_access"),
+    path("api/workspace/auth/signup/", a.signup, name="auth_signup"),
+    path("api/workspace/auth/login/", a.login, name="auth_login"),
+    path("api/workspace/auth/logout/", a.logout, name="auth_logout"),
+    path("api/workspace/auth/refresh/", a.refresh, name="auth_refresh"),
+    path("api/workspace/auth/me/", a.me, name="auth_me"),
+    path("api/workspace/auth/change-password/", a.change_password, name="auth_change_password"),
+    path("api/workspace/auth/forgot/", a.forgot, name="auth_forgot"),
+    path("api/workspace/auth/reset/", a.reset, name="auth_reset"),
+    path("api/workspace/auth/accept-invite/", a.accept_invite, name="auth_accept_invite"),
+    path("api/workspace/invites/", a.invites, name="workspace_invites"),
+    path("api/workspace/invites/<int:invite_id>/revoke/", a.invite_revoke, name="workspace_invite_revoke"),
+    path("api/workspace/members/<int:member_id>/deactivate/", a.member_deactivate, name="workspace_member_deactivate"),
+    path("api/workspace/members/<int:member_id>/reactivate/", a.member_reactivate, name="workspace_member_reactivate"),
     path("api/workspace/bootstrap/", w.bootstrap, name="workspace_bootstrap"),
     path("api/workspace/documents/", w.documents, name="workspace_documents"),
     path("api/workspace/documents/<int:document_id>/", w.document_detail, name="workspace_document_detail"),

@@ -103,7 +103,7 @@ export function WorkspaceSection() {
           <SectionHead
             id="workspace-title"
             title="Chat, files, teams and audit in one place"
-            lead="Sign-in is open in this demo, and everyone enters as an administrator with full control. Everything you add is stored by the Django service."
+            lead="Each person signs in with their own account and sees only what their role allows. Everything you add is stored by the Django service."
           />
           <div data-reveal className="mt-9 flex flex-wrap items-center gap-4">
             <TransitionLink href="/login" className={buttonStyles({ size: "lg" })}>

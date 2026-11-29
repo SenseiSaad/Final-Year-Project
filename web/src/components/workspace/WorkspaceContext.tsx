@@ -2,13 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { apiRequest, DEMO_PERSONA, errorMessage, type Bootstrap, type RequestOptions } from "@/lib/workspace-api";
+import { ApiError, apiRequest, DEMO_PERSONA, errorMessage, type Bootstrap, type RequestOptions } from "@/lib/workspace-api";
 
 type Request = <T>(path: string, options?: Omit<RequestOptions, "persona">) => Promise<T>;
 
 type WorkspaceContextValue = {
-  /** Always the seeded Administrator: sign-in is open in this demo */
+  /** Unused: the server knows who is signed in from the cookie */
   persona: string;
+  /** Whether the server accepted the session: "out" sends the person to sign in, "change" to the password page */
+  status: "loading" | "in" | "out" | "change";
   /** Null until the first load finishes */
   boot: Bootstrap | null;
   error: string | null;
@@ -27,6 +29,7 @@ export function useWorkspace() {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<"loading" | "in" | "out" | "change">("loading");
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -36,9 +39,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) return;
         setBoot(data);
         setError(null);
+        setStatus("in");
       },
       (failure: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(failure));
+        if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) setStatus("out");
+        else if (failure instanceof ApiError && failure.data.must_change_password) setStatus("change");
+        else setError(errorMessage(failure));
       },
     );
     return () => controller.abort();
@@ -48,8 +55,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setTick((value) => value + 1), []);
 
   const value = useMemo<WorkspaceContextValue>(
-    () => ({ persona: DEMO_PERSONA, boot, error, request, refresh }),
-    [boot, error, request, refresh],
+    () => ({ persona: DEMO_PERSONA, status, boot, error, request, refresh }),
+    [status, boot, error, request, refresh],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

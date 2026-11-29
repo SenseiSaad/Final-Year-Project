@@ -75,7 +75,12 @@ DATABASES = {
     }
 }
 
-AUTH_PASSWORD_VALIDATORS = []
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+]
+SITE_URL = os.environ.get("DOCUTRUST_SITE_URL", "http://127.0.0.1:3100")
+EMAIL_BACKEND = os.environ.get("DOCUTRUST_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True

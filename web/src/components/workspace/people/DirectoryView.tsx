@@ -3,7 +3,8 @@
 import { Check, CornerDownRight, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/Button";
+import { TransitionLink } from "@/components/motion/TransitionLink";
+import { Button, buttonStyles } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useResource } from "@/hooks/useResource";
 import { cn } from "@/lib/cn";
@@ -99,10 +100,10 @@ function Directory({ boot }: { boot: Bootstrap }) {
 
   const add =
     tab === "people" && caps.manage_members ? (
-      <Button onClick={() => setEditing({ kind: "member", target: "new" })}>
+      <TransitionLink href="/workspace/members" className={buttonStyles()}>
         <UserPlus className="size-[18px]" strokeWidth={1.5} />
-        Add person
-      </Button>
+        Invite or add people
+      </TransitionLink>
     ) : tab === "departments" && caps.manage_departments ? (
       <Button onClick={() => setEditing({ kind: "department", target: "new" })}>
         <Plus className="size-[18px]" strokeWidth={1.5} />

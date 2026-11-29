@@ -5,7 +5,7 @@ from django.db import models
 
 
 class User(AbstractUser):
-    """Django user extended with the workspace fields carried over from the FYP schema."""
+    """Login account. Workspace role and department live on ``workspace.Membership``."""
 
     class Roles(models.TextChoices):
         EMPLOYEE = "employee", "Employee"
@@ -14,6 +14,7 @@ class User(AbstractUser):
 
     role = models.CharField(max_length=20, choices=Roles.choices, default=Roles.EMPLOYEE)
     department = models.CharField(max_length=120, blank=True, default="")
+    must_change_password = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         return self.get_username()

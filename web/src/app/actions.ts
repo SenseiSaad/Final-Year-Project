@@ -21,7 +21,7 @@ export async function requestAccess(_prev: RequestState, formData: FormData): Pr
       status: "error",
       errors: {},
       values,
-      message: "Early access is not connected in this deployment yet. Set DJANGO_API_URL to the backend URL.",
+      message: "The request form is not connected on this deployment yet. Please email saad@saadops.site and we will add you to the list.",
     };
   }
 

@@ -96,6 +96,9 @@ function Form({ onDone }: { onDone: () => void }) {
             </label>
           ))}
         </div>
+        <p className="mt-2 text-[12px] leading-[18px] text-ink-3">
+          Early access is free. Choosing Team only tells us what to prepare for launch.
+        </p>
       </fieldset>
 
       <Field htmlFor="ea-note" label="What would you use it for" hint="Optional">
@@ -120,9 +123,16 @@ function Form({ onDone }: { onDone: () => void }) {
         </Button>
       </div>
       {state.message && (
-        <p role="alert" className="rounded-[10px] bg-danger-soft px-4 py-3 text-[14px] text-danger">
-          {state.message}
-        </p>
+        <div role="alert" className="rounded-[10px] bg-danger-soft px-4 py-3 text-[14px] text-danger">
+          <p>{state.message}</p>
+          <p className="mt-1">
+            You can also email{" "}
+            <a href="mailto:saad@saadops.site" className="underline underline-offset-[3px]">
+              saad@saadops.site
+            </a>{" "}
+            and we will add you to the list.
+          </p>
+        </div>
       )}
     </form>
   );

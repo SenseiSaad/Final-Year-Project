@@ -28,8 +28,18 @@ export const FAQ: { q: string; a: (f: Facts) => string }[] = [
       "Each entry stores the SHA-256 of its contents and of the entry before it, and the server can recompute the whole chain on demand. That reveals edits made afterwards. It is not stored outside the database, so someone with full database access could rewrite it.",
   },
   {
+    q: "What leaves the machine when Gemini is on?",
+    a: () =>
+      "Only the question and the passages retrieved for that question. The document index, the rest of the library and the audit log stay on the workspace machine. Gemini is off unless an administrator enables it, and the workspace shows a notice while it is active.",
+  },
+  {
+    q: "Can I use Urdu documents?",
+    a: () =>
+      "Urdu text can be uploaded and searched. The small local demo model is weakest in Urdu, so check the cited passages; Gemini handles Urdu better when it is enabled.",
+  },
+  {
     q: "Is this safe for real company documents?",
     a: () =>
-      "No. Sign-in is open in this demo and everyone enters as an administrator. Use it with synthetic documents to evaluate the workflow, not to store confidential data.",
+      "It is built for that: each workspace is separate, people sign in with their own account, and every question and answer is limited to what their role may open. It is still a prototype, so keep to test documents until it has been reviewed for your organisation.",
   },
 ];

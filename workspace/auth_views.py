@@ -1,0 +1,349 @@
+"""Sign-up, sessions, invites and member administration."""
+
+import hashlib
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
+from django.core.validators import validate_email
+from django.db import transaction
+from django.http import JsonResponse
+from django.utils import timezone
+
+from . import access, authn
+from .audit import append_audit
+from .models import Department, Invite, Membership, PasswordResetToken, WorkspaceRole
+from .policies import Actor
+from .provisioning import create_workspace, ensure_system_roles, unique_username
+from .views import ApiError, api, body, fetch, text_field
+
+User = get_user_model()
+_DUMMY = make_password("not-a-real-password")
+GENERIC_LOGIN = "Email or password is incorrect."
+
+
+def clean_email(payload):
+    email = text_field(payload, "email", "Email", max_length=254).lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise ApiError("Enter a valid email address.") from None
+    return email
+
+
+def clean_password(payload, key="password", user=None):
+    password = payload.get(key)
+    if not isinstance(password, str) or len(password) > 200:
+        raise ApiError("Enter a password.")
+    try:
+        validate_password(password, user)
+    except ValidationError as exc:
+        raise ApiError(" ".join(exc.messages)) from None
+    return password
+
+
+def session_response(user, status=200, extra=None):
+    response = JsonResponse({**session_json(user), **(extra or {})}, status=status)
+    return authn.set_cookies(response, user, authn.issue_refresh(user))
+
+
+def session_json(user):
+    m = user.membership
+    return {
+        "user": {
+            "id": m.pk, "email": user.email, "display_name": m.display_name, "username": m.username,
+            "role": {"code": m.role.code, "name": m.role.name, "rank": m.role.rank, "permissions": m.role.permissions or []},
+            "department": {"id": m.department_id, "name": m.department.name} if m.department else None,
+            "must_change_password": user.must_change_password,
+        },
+        "workspace": {"id": m.workspace_id, "name": m.workspace.name, "protected": m.workspace.is_protected},
+    }
+
+
+def site_url():
+    return getattr(settings, "SITE_URL", "http://127.0.0.1:3100").rstrip("/")
+
+
+def invite_json(inv):
+    return {
+        "id": inv.pk, "email": inv.email, "role": {"code": inv.role.code, "name": inv.role.name},
+        "department": {"id": inv.department_id, "name": inv.department.name} if inv.department else None,
+        "state": inv.state, "expires_at": inv.expires_at.isoformat(), "created_at": inv.created_at.isoformat(),
+        "created_by": inv.created_by.display_name if inv.created_by else "",
+    }
+
+
+def _audit_fail(user, kind, email):
+    m = getattr(user, "membership", None) if user else None
+    digest = hashlib.sha256(email.encode()).hexdigest()[:12]
+    append_audit(Actor(m) if m else None, kind, "auth", "", {"email_hash": digest}, workspace_id=m.workspace_id if m else None)
+
+
+@api("POST", public=True)
+def signup(request, actor):
+    payload = body(request)
+    email = clean_email(payload)
+    name = text_field(payload, "display_name", "Your name", max_length=120)
+    workspace_name = text_field(payload, "workspace_name", "Workspace name", max_length=120, required=False) or f"{name}'s workspace"
+    password = clean_password(payload)
+    if authn.throttled("signup", authn.client_ip(request)):
+        raise ApiError("Too many attempts. Try again later.", 429)
+    if User.objects.filter(username__iexact=email).exists():
+        authn.record_failure("signup", authn.client_ip(request))
+        raise ApiError("That email cannot be used. Try signing in instead.", 409)
+    with transaction.atomic():
+        user = User.objects.create_user(username=email, email=email, password=password)
+        workspace, owner = create_workspace(workspace_name, user, name)
+        append_audit(Actor(owner), "auth.signup", "user", owner.pk, {"email": email})
+    user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").get(pk=user.pk)
+    return session_response(user, 201)
+
+
+@api("POST", public=True)
+def login(request, actor):
+    payload = body(request)
+    email = str(payload.get("email", "")).strip().lower()[:254]
+    password = payload.get("password")
+    ip = authn.client_ip(request)
+    if authn.throttled(email, ip):
+        raise ApiError("Too many attempts. Try again in a few minutes.", 429)
+    user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").filter(username__iexact=email).first()
+    ok = isinstance(password, str) and check_password(password, user.password if user else _DUMMY)
+    member = getattr(user, "membership", None) if user else None
+    if not (ok and user and user.is_active and member and member.status == Membership.Status.ACTIVE):
+        authn.record_failure(email, ip)
+        _audit_fail(user, "auth.login.fail", email)
+        raise ApiError(GENERIC_LOGIN, 401)
+    authn.clear_failures(email, ip)
+    append_audit(Actor(member), "auth.login", "user", member.pk, {})
+    return session_response(user)
+
+
+@api("POST", public=True)
+def logout(request, actor):
+    raw = request.COOKIES.get(authn.REFRESH_COOKIE)
+    if raw:
+        row = authn.RefreshToken.objects.filter(token_hash=authn.hash_token(raw)).first()
+        if row:
+            authn.RefreshToken.objects.filter(family=row.family, revoked_at=None).update(revoked_at=timezone.now())
+    return authn.clear_cookies(JsonResponse({"ok": True}))
+
+
+@api("POST", public=True)
+def refresh(request, actor):
+    raw = request.COOKIES.get(authn.REFRESH_COOKIE)
+    rotated = authn.rotate_refresh(raw) if raw else None
+    if rotated:
+        user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").get(pk=rotated[0].pk)
+        member = getattr(user, "membership", None)
+        if member is None or member.status != Membership.Status.ACTIVE:
+            rotated = None
+    if not rotated:
+        return authn.clear_cookies(JsonResponse({"error": "Sign in to continue."}, status=401))
+    response = JsonResponse(session_json(user))
+    return authn.set_cookies(response, user, rotated[1])
+
+
+@api("GET")
+def me(request, actor):
+    return session_json(actor.persona.user)
+
+
+@api("POST")
+def change_password(request, actor):
+    payload = body(request)
+    user = actor.persona.user
+    if not isinstance(payload.get("current"), str) or not user.check_password(payload["current"]):
+        raise ApiError("Your current password is incorrect.", 403)
+    user.set_password(clean_password(payload, "password", user))
+    user.must_change_password = False
+    user.save(update_fields=["password", "must_change_password"])
+    authn.revoke_user_sessions(user)
+    append_audit(actor, "auth.password.change", "user", actor.persona.pk, {})
+    return session_response(user)
+
+
+@api("POST", public=True)
+def forgot(request, actor):
+    email = clean_email(body(request))
+    ip = authn.client_ip(request)
+    if authn.throttled("forgot", ip):
+        raise ApiError("Too many attempts. Try again later.", 429)
+    authn.record_failure("forgot", ip)
+    user = User.objects.filter(username__iexact=email, is_active=True).first()
+    member = getattr(user, "membership", None) if user else None
+    if member and member.status == Membership.Status.ACTIVE:
+        raw = authn.create_reset_token(user)
+        send_mail(
+            "Reset your DocuTrust password",
+            f"Open this link within one hour to choose a new password:\n{site_url()}/reset-password?token={raw}\n"
+            "If you did not ask for this, ignore this message.",
+            None, [email], fail_silently=True,
+        )
+        append_audit(Actor(member), "auth.password.reset_requested", "user", member.pk, {})
+    return {"ok": True}
+
+
+@api("POST", public=True)
+def reset(request, actor):
+    payload = body(request)
+    ip = authn.client_ip(request)
+    if authn.throttled("reset", ip):
+        raise ApiError("Too many attempts. Try again later.", 429)
+    raw = payload.get("token")
+    row = PasswordResetToken.objects.select_related("user").filter(token_hash=authn.hash_token(raw if isinstance(raw, str) else "")).first()
+    if not row or row.used_at or row.expires_at <= timezone.now() or not row.user.is_active:
+        authn.record_failure("reset", ip)
+        raise ApiError("This reset link is not valid or has expired.", 400)
+    user = row.user
+    user.set_password(clean_password(payload, "password", user))
+    user.must_change_password = False
+    user.save(update_fields=["password", "must_change_password"])
+    row.used_at = timezone.now()
+    row.save(update_fields=["used_at"])
+    authn.revoke_user_sessions(user)
+    member = getattr(user, "membership", None)
+    if member:
+        append_audit(Actor(member), "auth.password.reset", "user", member.pk, {})
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ invites
+
+@api("GET", "POST")
+def invites(request, actor):
+    if not (actor.can("users.invite") or actor.can("users.invite_scoped")):
+        raise ApiError("You are not allowed to invite people.", 403)
+    if request.method == "GET":
+        rows = Invite.objects.filter(workspace_id=actor.workspace_id).select_related("role", "department", "created_by")
+        if not actor.can("users.invite"):
+            rows = rows.filter(created_by=actor.persona)
+        return {"invites": [invite_json(i) for i in rows[:200]]}
+    payload = body(request)
+    email = clean_email(payload)
+    role = WorkspaceRole.objects.filter(workspace_id=actor.workspace_id, code=payload.get("role")).first()
+    if role is None or not access.can_assign_role(actor, role):
+        raise ApiError("You cannot invite someone into that role.", 403)
+    department = access.workspace_department(actor, payload.get("department_id"))
+    if department is False:
+        raise ApiError("Department not found.", 404)
+    if not access.can_invite_into(actor, department):
+        raise ApiError("You can only invite into departments you manage.", 403)
+    if User.objects.filter(username__iexact=email).exists():
+        raise ApiError("That email already has an account.", 409)
+    raw = authn.new_token()
+    with transaction.atomic():
+        Invite.objects.filter(workspace_id=actor.workspace_id, email__iexact=email, used_at=None, revoked_at=None).update(revoked_at=timezone.now())
+        invite = Invite.objects.create(
+            workspace_id=actor.workspace_id, email=email, role=role, department=department,
+            token_hash=authn.hash_token(raw), created_by=actor.persona,
+            expires_at=timezone.now() + timedelta(seconds=authn.INVITE_TTL),
+        )
+        append_audit(actor, "invite.create", "invite", invite.pk, {"email": email, "role": role.code})
+    url = f"{site_url()}/accept-invite?token={raw}"
+    send_mail(
+        f"You are invited to {actor.persona.workspace.name} on DocuTrust",
+        f"Open this link within 72 hours to join as {role.name}:\n{url}", None, [email], fail_silently=True,
+    )
+    return {"invite": invite_json(invite), "invite_url": url}, 201
+
+
+@api("POST")
+def invite_revoke(request, actor, invite_id):
+    invite = fetch(Invite, invite_id, "Invite", Invite.objects.filter(workspace_id=actor.workspace_id).select_related("role", "department", "created_by"))
+    if not (actor.can("users.invite") or (actor.can("users.invite_scoped") and invite.created_by_id == actor.persona.pk)):
+        raise ApiError("You are not allowed to revoke this invite.", 403)
+    if invite.state == "pending":
+        invite.revoked_at = timezone.now()
+        invite.save(update_fields=["revoked_at"])
+        append_audit(actor, "invite.revoke", "invite", invite.pk, {"email": invite.email})
+    return {"invite": invite_json(invite)}
+
+
+@api("POST", public=True)
+def accept_invite(request, actor):
+    payload = body(request)
+    ip = authn.client_ip(request)
+    if authn.throttled("invite", ip):
+        raise ApiError("Too many attempts. Try again later.", 429)
+    raw = payload.get("token")
+    invite = Invite.objects.select_related("role", "department", "workspace").filter(
+        token_hash=authn.hash_token(raw if isinstance(raw, str) else "")).first()
+    if not invite or invite.state != "pending" or User.objects.filter(username__iexact=invite.email).exists():
+        authn.record_failure("invite", ip)
+        raise ApiError("This invitation is not valid or has expired.", 400)
+    name = text_field(payload, "display_name", "Your name", max_length=120)
+    password = clean_password(payload)
+    with transaction.atomic():
+        user = User.objects.create_user(username=invite.email, email=invite.email, password=password)
+        member = Membership.objects.create(
+            workspace=invite.workspace, user=user, role=invite.role, department=invite.department,
+            display_name=name, email=invite.email, username=unique_username(invite.workspace, invite.email.split("@")[0]),
+            reports_to=invite.created_by if invite.created_by and invite.created_by.role.rank > invite.role.rank else None,
+        )
+        invite.used_at = timezone.now()
+        invite.save(update_fields=["used_at"])
+        append_audit(Actor(member), "invite.accept", "invite", invite.pk, {"role": invite.role.code})
+    user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").get(pk=user.pk)
+    return session_response(user, 201)
+
+
+# ------------------------------------------------------------------ members
+
+def create_member(request, actor):
+    """Owner or Admin creates an account with a temporary password the person must change."""
+    if not actor.can("users.manage"):
+        raise ApiError("You are not allowed to create accounts.", 403)
+    payload = body(request)
+    email = clean_email(payload)
+    name = text_field(payload, "display_name", "Name", max_length=120)
+    role = WorkspaceRole.objects.filter(workspace_id=actor.workspace_id, code=payload.get("role")).first()
+    if role is None or not access.can_assign_role(actor, role):
+        raise ApiError("You cannot create someone in that role.", 403)
+    department = access.workspace_department(actor, payload.get("department_id"))
+    if department is False:
+        raise ApiError("Department not found.", 404)
+    if User.objects.filter(username__iexact=email).exists():
+        raise ApiError("That email already has an account.", 409)
+    temp = payload.get("temp_password") if isinstance(payload.get("temp_password"), str) else secrets.token_urlsafe(9)
+    try:
+        validate_password(temp)
+    except ValidationError as exc:
+        raise ApiError(" ".join(exc.messages)) from None
+    with transaction.atomic():
+        user = User.objects.create_user(username=email, email=email, password=temp)
+        user.must_change_password = True
+        user.save(update_fields=["must_change_password"])
+        member = Membership.objects.create(
+            workspace_id=actor.workspace_id, user=user, role=role, department=department, display_name=name,
+            email=email, username=unique_username(actor.persona.workspace, email.split("@")[0]),
+        )
+        append_audit(actor, "member.create", "member", member.pk, {"email": email, "role": role.code})
+    return member, temp
+
+
+def set_status(actor, member_id, status):
+    member = fetch(Membership, member_id, "Member", Membership.objects.filter(workspace_id=actor.workspace_id).select_related("role", "department"))
+    if not access.can_manage_member(actor, member):
+        raise ApiError("You cannot change this member.", 403)
+    member.status = status
+    member.save(update_fields=["status"])
+    if status == Membership.Status.DEACTIVATED:
+        authn.revoke_user_sessions(member.user)
+    append_audit(actor, f"member.{'deactivate' if status == 'deactivated' else 'reactivate'}", "member", member.pk, {"email": member.email})
+    return member
+
+
+@api("POST")
+def member_deactivate(request, actor, member_id):
+    return {"ok": True, "status": set_status(actor, member_id, Membership.Status.DEACTIVATED).status}
+
+
+@api("POST")
+def member_reactivate(request, actor, member_id):
+    return {"ok": True, "status": set_status(actor, member_id, Membership.Status.ACTIVE).status}

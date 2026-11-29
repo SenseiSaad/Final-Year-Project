@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { LoginView } from "@/components/workspace/login/LoginView";
+import { LoginForm } from "@/components/auth/AuthForms";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default function LoginPage() {
-  return <LoginView />;
+export default function Page() {
+  return <LoginForm />;
 }

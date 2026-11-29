@@ -5,7 +5,7 @@ from .models import (
     AIThread,
     Announcement,
     AuditEvent,
-    DemoPersona,
+    Membership,
     Department,
     DocumentChunk,
     Note,
@@ -15,7 +15,7 @@ from .models import (
     WorkspaceRole,
 )
 
-admin.site.register([Department, WorkspaceRole, DemoPersona, TeamRoom, Note])
+admin.site.register([Department, WorkspaceRole, Membership, TeamRoom, Note])
 
 
 @admin.register(Announcement)

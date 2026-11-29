@@ -1,8 +1,7 @@
-"""Persistent models for the public DocuTrust demo workspace.
+"""Persistent models for DocuTrust workspaces.
 
-There is intentionally no authenticated-user boundary: the ``X-Demo-User``
-header selects a synthetic persona and is not a credential. Never put real or
-confidential organisation data in this workspace.
+Every row that holds workspace data carries a ``workspace`` foreign key, and every
+query filters by it first. People belong to a workspace through a ``Membership``.
 """
 
 import hashlib
@@ -10,13 +9,25 @@ import json
 import uuid
 from pathlib import Path
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
 
+class Workspace(models.Model):
+    name = models.CharField(max_length=120)
+    # A protected workspace cannot be deleted, and its Owner cannot be demoted, through the API.
+    is_protected = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
 class Department(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="departments")
+    name = models.CharField(max_length=100)
     parent = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
     )
@@ -25,6 +36,7 @@ class Department(models.Model):
 
     class Meta:
         ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "name"], name="dept_name_per_workspace")]
 
     def clean(self):
         super().clean()
@@ -39,30 +51,42 @@ class Department(models.Model):
 
 
 class WorkspaceRole(models.Model):
-    """A role carrying an administrator-editable list of permission keys."""
+    """A role in one workspace: a rank plus a list of permission keys."""
 
-    code = models.SlugField(max_length=40, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="roles")
+    code = models.SlugField(max_length=40)
     name = models.CharField(max_length=80)
     description = models.CharField(max_length=500, blank=True)
     permissions = models.JSONField(default=list, blank=True)
+    # Nobody can grant or change a role at or above their own rank.
+    rank = models.PositiveSmallIntegerField(default=40)
     is_system = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["name", "code"]
+        ordering = ["-rank", "name", "code"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "code"], name="role_code_per_workspace")]
 
     def has_permission(self, permission):
-        perms = self.permissions or []
-        return "*" in perms or permission in perms
+        from .permissions import role_allows
+
+        return role_allows(self.permissions, permission)
 
     def __str__(self):
         return self.name
 
 
-class DemoPersona(models.Model):
-    """A selectable synthetic member; not a Django-authenticated account."""
+class Membership(models.Model):
+    """A person in a workspace: one login account, one role, one department."""
 
-    username = models.SlugField(max_length=80, unique=True)
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        DEACTIVATED = "deactivated", "Deactivated"
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="memberships")
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="membership")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
+    username = models.SlugField(max_length=80)
     display_name = models.CharField(max_length=120)
     role = models.ForeignKey(WorkspaceRole, on_delete=models.PROTECT, related_name="personas")
     department = models.ForeignKey(
@@ -82,11 +106,15 @@ class DemoPersona(models.Model):
     designation = models.CharField(max_length=120, blank=True)
     employee_id = models.CharField(max_length=40, blank=True)
     address = models.CharField(max_length=300, blank=True)
-    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["display_name", "username"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "username"], name="username_per_workspace")]
+
+    @property
+    def is_active(self):
+        return self.status == self.Status.ACTIVE
 
     def clean(self):
         super().clean()
@@ -111,6 +139,8 @@ def workspace_document_path(instance, filename):
 
 
 class WorkspaceDocument(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="documents")
+
     class AccessMode(models.TextChoices):
         RBAC = "rbac", "Role-based policy"
         SCOPE = "scope", "Admin-defined scope"
@@ -122,7 +152,7 @@ class WorkspaceDocument(models.Model):
     size_bytes = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
     owner = models.ForeignKey(
-        DemoPersona, null=True, blank=True, on_delete=models.SET_NULL, related_name="documents"
+        Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="documents"
     )
     owner_label = models.CharField(max_length=120)
     department = models.ForeignKey(
@@ -131,7 +161,7 @@ class WorkspaceDocument(models.Model):
     access_mode = models.CharField(max_length=20, choices=AccessMode.choices, default=AccessMode.RBAC)
     role_grants = models.ManyToManyField(WorkspaceRole, blank=True, related_name="document_grants")
     department_grants = models.ManyToManyField(Department, blank=True, related_name="document_grants")
-    persona_grants = models.ManyToManyField(DemoPersona, blank=True, related_name="document_grants")
+    persona_grants = models.ManyToManyField(Membership, blank=True, related_name="document_grants")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -156,7 +186,8 @@ class DocumentChunk(models.Model):
 
 
 class AIThread(models.Model):
-    owner = models.ForeignKey(DemoPersona, on_delete=models.CASCADE, related_name="ai_threads")
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="threads")
+    owner = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="ai_threads")
     title = models.CharField(max_length=200, default="New chat")
     provider = models.CharField(max_length=30, blank=True)
     model = models.CharField(max_length=120, blank=True)
@@ -197,21 +228,23 @@ class TeamRoom(models.Model):
         DEPARTMENT = "department", "One department"
         MEMBERS = "members", "Selected members"
 
-    name = models.CharField(max_length=100, unique=True)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="rooms")
+    name = models.CharField(max_length=100)
     description = models.CharField(max_length=300, blank=True)
     scope = models.CharField(max_length=12, choices=Scope.choices, default=Scope.WORKSPACE)
     department = models.ForeignKey(
         Department, null=True, blank=True, on_delete=models.PROTECT, related_name="team_rooms"
     )
-    members = models.ManyToManyField(DemoPersona, blank=True, related_name="member_rooms")
+    members = models.ManyToManyField(Membership, blank=True, related_name="member_rooms")
     is_general = models.BooleanField(default=False)
     created_by = models.ForeignKey(
-        DemoPersona, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_rooms"
+        Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_rooms"
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-is_general", "name"]
+        constraints = [models.UniqueConstraint(fields=["workspace", "name"], name="room_name_per_workspace")]
 
     def __str__(self):
         return self.name
@@ -220,7 +253,7 @@ class TeamRoom(models.Model):
 class TeamMessage(models.Model):
     room = models.ForeignKey(TeamRoom, on_delete=models.CASCADE, related_name="messages")
     sender = models.ForeignKey(
-        DemoPersona, null=True, blank=True, on_delete=models.SET_NULL, related_name="team_messages"
+        Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="team_messages"
     )
     sender_label = models.CharField(max_length=120)
     content = models.TextField(max_length=4000)
@@ -236,6 +269,7 @@ GENESIS_HASH = "0" * 64
 def audit_digest(event):
     """SHA-256 over a canonical encoding of one entry, linked to its predecessor."""
     payload = {
+        "workspace_id": event.workspace_id,
         "sequence": event.sequence,
         "timestamp": event.timestamp.isoformat(),
         "actor_id": event.actor_id,
@@ -270,10 +304,12 @@ class AuditEvent(models.Model):
     database, so someone with full database access could still rewrite it.
     """
 
-    sequence = models.PositiveBigIntegerField(unique=True)
+    # Each workspace has its own chain; ``None`` is the platform chain (sign-up, system events).
+    workspace = models.ForeignKey(Workspace, null=True, blank=True, on_delete=models.CASCADE, related_name="audit_events")
+    sequence = models.PositiveBigIntegerField()
     timestamp = models.DateTimeField(default=timezone.now, editable=False)
     actor = models.ForeignKey(
-        DemoPersona, null=True, blank=True, on_delete=models.SET_NULL, related_name="audit_events"
+        Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="audit_events"
     )
     actor_label = models.CharField(max_length=120)
     actor_role = models.CharField(max_length=80)
@@ -290,6 +326,7 @@ class AuditEvent(models.Model):
     class Meta:
         ordering = ["sequence"]
         indexes = [models.Index(fields=["actor", "sequence"], name="workspace_audit_actor_seq_idx")]
+        constraints = [models.UniqueConstraint(fields=["workspace", "sequence"], name="audit_seq_per_workspace")]
 
     def save(self, *args, **kwargs):
         if self.pk is not None:
@@ -297,7 +334,7 @@ class AuditEvent(models.Model):
         # SQLite runs transactions in IMMEDIATE mode (see settings), so two
         # writers cannot be handed the same sequence number.
         with transaction.atomic():
-            previous = type(self).objects.order_by("-sequence").first()
+            previous = type(self).objects.filter(workspace_id=self.workspace_id).order_by("-sequence").first()
             self.sequence = (previous.sequence + 1) if previous else 1
             self.timestamp = timezone.now()
             self.previous_hash = previous.event_hash if previous else GENESIS_HASH
@@ -314,7 +351,7 @@ class AuditEvent(models.Model):
 class Note(models.Model):
     """A private scratch note. Only its owner can read it."""
 
-    owner = models.ForeignKey(DemoPersona, on_delete=models.CASCADE, related_name="notes")
+    owner = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="notes")
     title = models.CharField(max_length=160, blank=True)
     body = models.TextField(max_length=20000, blank=True)
     pinned = models.BooleanField(default=False)
@@ -331,6 +368,8 @@ class Note(models.Model):
 class Announcement(models.Model):
     """A workspace-wide notice posted by someone allowed to manage announcements."""
 
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="announcements")
+
     class Level(models.TextChoices):
         INFO = "info", "Notice"
         IMPORTANT = "important", "Important"
@@ -340,7 +379,7 @@ class Announcement(models.Model):
     level = models.CharField(max_length=12, choices=Level.choices, default=Level.INFO)
     pinned = models.BooleanField(default=False)
     author = models.ForeignKey(
-        DemoPersona, null=True, blank=True, on_delete=models.SET_NULL, related_name="announcements"
+        Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="announcements"
     )
     author_label = models.CharField(max_length=120)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -355,7 +394,7 @@ class Announcement(models.Model):
 class AttendanceRecord(models.Model):
     """One check-in and optional check-out per member per day."""
 
-    member = models.ForeignKey(DemoPersona, on_delete=models.CASCADE, related_name="attendance")
+    member = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="attendance")
     day = models.DateField()
     check_in = models.DateTimeField()
     check_out = models.DateTimeField(null=True, blank=True)
@@ -364,3 +403,49 @@ class AttendanceRecord(models.Model):
     class Meta:
         ordering = ["-day", "-id"]
         constraints = [models.UniqueConstraint(fields=["member", "day"], name="one_attendance_per_day")]
+
+
+class Invite(models.Model):
+    """A single-use invitation with a fixed role. Only the token's hash is stored."""
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="invites")
+    email = models.EmailField()
+    role = models.ForeignKey(WorkspaceRole, on_delete=models.PROTECT, related_name="invites")
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="invites")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(Membership, null=True, on_delete=models.SET_NULL, related_name="invites_sent")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def state(self):
+        if self.used_at:
+            return "used"
+        if self.revoked_at:
+            return "revoked"
+        return "expired" if self.expires_at <= timezone.now() else "pending"
+
+
+class RefreshToken(models.Model):
+    """A rotating refresh token. Reusing a rotated token revokes its whole family."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="refresh_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    family = models.CharField(max_length=32, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+
+class PasswordResetToken(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reset_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+

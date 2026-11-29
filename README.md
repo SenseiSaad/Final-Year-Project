@@ -29,16 +29,20 @@ Or step by step:
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env                         # then edit provider settings below
-.venv/bin/python manage.py migrate           # creates tables and seeds personas, departments and the General room
+.venv/bin/python manage.py migrate           # creates the tables
 .venv/bin/python manage.py runserver 127.0.0.1:8300
 
 cd web && npm install && cp .env.example .env.local
 npm run dev -- --hostname 127.0.0.1 --port 3100
 ```
 
-`manage.py seed_workspace` re-creates any missing built-in persona, role, department or the General room without touching your edits.
+Create your account at http://127.0.0.1:3100/signup (you become the Owner of a new workspace), or create the permanent owner from the terminal:
 
-`manage.py seed_demo_content` fills an empty workspace with a realistic fictional company (people, departments, 12 documents, AI chats, team rooms, announcements, notes and a dated audit trail). It does nothing when documents already exist. Because the audit log is append-only, to start over delete the SQLite file and the `media/` folder, then run `migrate` and the command again.
+```bash
+OWNER_EMAIL=you@example.com OWNER_PASSWORD='a-long-password' .venv/bin/python manage.py create_owner
+```
+
+Invite and password-reset links print in the Django terminal while no mail server is set. See `docs/AUTH.md`.
 
 ### Model providers (server side only)
 

@@ -14,7 +14,7 @@ const steps = [
   {
     icon: Upload,
     title: "Upload",
-    text: "Add PDF, Word, Markdown or text files. Text is extracted and indexed on the server, and you decide who may read each file.",
+    text: "Add PDF, Word, Markdown or text files. Text is extracted and indexed on the machine that runs the workspace, and you decide who may read each file.",
   },
   {
     icon: MessageSquare,

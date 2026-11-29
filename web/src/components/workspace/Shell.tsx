@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Info,
   LayoutGrid,
   LogOut,
   Megaphone,
@@ -16,6 +15,7 @@ import {
   Search,
   ShieldCheck,
   Users,
+  UserPlus,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
 
-import { signOut, useSession } from "./session";
+import { logout } from "@/lib/auth";
 import { Avatar } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
 import { useWorkspaceSearch } from "./WorkspaceSearch";
@@ -58,6 +58,7 @@ function useNav(): NavItem[][] {
     ],
     [
       { href: "/workspace/account", label: "Account", icon: UserRound, show: true },
+      { href: "/workspace/members", label: "Members", icon: UserPlus, show: !!(caps?.manage_members || caps?.invite_members) },
       { href: "/workspace/people", label: "People and roles", icon: Users, show: !!(caps?.manage_members || caps?.manage_roles || caps?.manage_departments) },
       { href: "/workspace/audit", label: "Audit log", icon: ShieldCheck, show: !!caps?.view_audit },
     ],
@@ -126,8 +127,7 @@ function Account() {
         aria-label="Sign out"
         title="Sign out"
         onClick={() => {
-          signOut();
-          go("/login");
+          void logout().finally(() => go("/login", { replace: true }));
         }}
         className="grid size-9 place-items-center rounded-[10px] text-ink-2 transition-colors hover:bg-hover hover:text-ink"
       >
@@ -137,41 +137,14 @@ function Account() {
   );
 }
 
-function Notice() {
-  const { boot } = useWorkspace();
-  const [hidden, setHidden] = useState(false);
-  const stored = useSyncExternalStore(
-    subscribe,
-    () => sessionStorage.getItem("docutrust:notice") === "off",
-    () => true,
-  );
-  if (!boot?.demo_notice || hidden || stored) return null;
-  return (
-    <div role="region" aria-label="Notice" className="flex items-start gap-3 border-b border-line bg-deep px-5 py-2.5 text-[13px] leading-[20px] text-ink-2 sm:px-8">
-      <Info className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-      <p className="min-w-0 flex-1">{boot.demo_notice}</p>
-      <button
-        type="button"
-        aria-label="Dismiss notice"
-        onClick={() => {
-          sessionStorage.setItem("docutrust:notice", "off");
-          setHidden(true);
-        }}
-        className="-my-1 grid size-7 shrink-0 place-items-center rounded-[8px] text-ink-3 hover:bg-hover hover:text-ink"
-      >
-        <X className="size-4" strokeWidth={1.5} />
-      </button>
-    </div>
-  );
-}
-
 function Gate({ children }: { children: ReactNode }) {
-  const session = useSession();
+  const { status } = useWorkspace();
   const { go } = useTransitionRouter();
   useEffect(() => {
-    if (session === "out") go("/login", { replace: true });
-  }, [session, go]);
-  if (session !== "in") return <div className="grid min-h-dvh place-items-center" aria-busy="true" />;
+    if (status === "out") go("/login", { replace: true });
+    if (status === "change") go("/change-password", { replace: true });
+  }, [status, go]);
+  if (status !== "in") return <div className="grid min-h-dvh place-items-center" aria-busy="true" />;
   return <>{children}</>;
 }
 
@@ -182,7 +155,7 @@ function Frame({ children }: { children: ReactNode }) {
   const mac = useSyncExternalStore(subscribe, isMac, () => false);
 
   return (
-    <div className="grid h-dvh grid-rows-[auto_1fr] lg:grid-cols-[272px_1fr] lg:grid-rows-1">
+    <div className="grid h-dvh grid-rows-[minmax(0,1fr)] lg:grid-cols-[272px_1fr] lg:grid-rows-1">
       <aside className="hidden flex-col gap-8 border-r border-line bg-deep px-4 py-5 lg:flex">
         <div className="px-2 pt-1">
           <Logo href="/workspace" />
@@ -233,7 +206,6 @@ function Frame({ children }: { children: ReactNode }) {
             <ThemeToggle />
           </div>
         </header>
-        <Notice />
         {error && (
           <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-line bg-danger-soft px-5 py-2.5 text-[14px] text-danger sm:px-8">
             <span className="min-w-0 flex-1">{error}</span>
@@ -242,7 +214,7 @@ function Frame({ children }: { children: ReactNode }) {
             </Button>
           </div>
         )}
-        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {children}
         </main>
       </div>

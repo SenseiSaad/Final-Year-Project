@@ -1,11 +1,14 @@
 /*
   Browser client for the Django workspace API. The base URL is public by design
   (NEXT_PUBLIC_*); provider keys live only on the Django server.
-  The X-Demo-User header picks a synthetic persona. It is not authentication.
-  This frontend always acts as the seeded Administrator: sign-in is open in the demo.
+  Sign-in lives in HttpOnly cookies set by Django, so the browser sends them with every request
+  (credentials: "include") and no script can read them. A custom X-Requested-With header goes on
+  every call: cross-site pages cannot add it, which stops forged requests.
+  The `persona` argument is kept only so existing call sites compile; it is ignored.
 */
 
-export const DEMO_PERSONA = "admin";
+export const DEMO_PERSONA = "";
+const GUARD = { "X-Requested-With": "docutrust" };
 
 export const API_BASE = (
   process.env.NEXT_PUBLIC_WORKSPACE_API_URL ??
@@ -23,7 +26,7 @@ export class ApiError extends Error {
 }
 
 export type RequestOptions = {
-  persona: string;
+  persona?: string;
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   json?: unknown;
   signal?: AbortSignal;
@@ -40,7 +43,31 @@ async function readError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, data);
 }
 
-export async function apiRequest<T>(path: string, { persona, method = "GET", json, signal }: RequestOptions): Promise<T> {
+let refreshing: Promise<boolean> | null = null;
+
+/* One refresh at a time: the short access cookie expired, the longer refresh cookie may still be good */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${API_BASE}/api/workspace/auth/refresh/`, { method: "POST", credentials: "include", headers: GUARD })
+    .then((response) => response.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions): Promise<T> {
+  try {
+    return await send<T>(path, options);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && !path.startsWith("/auth/") && (await refreshSession())) {
+      return send<T>(path, options);
+    }
+    throw error;
+  }
+}
+
+async function send<T>(path: string, { method = "GET", json, signal }: RequestOptions): Promise<T> {
   if (!API_BASE) {
     throw new ApiError("The workspace backend is not configured for this deployment (NEXT_PUBLIC_WORKSPACE_API_URL).", 0);
   }
@@ -50,8 +77,9 @@ export async function apiRequest<T>(path: string, { persona, method = "GET", jso
       method,
       signal,
       cache: "no-store",
+      credentials: "include",
       headers: {
-        "X-Demo-User": persona,
+        ...GUARD,
         ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       body: json !== undefined ? JSON.stringify(json) : undefined,
@@ -79,7 +107,8 @@ export function uploadRequest<T>(
     }
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}/api/workspace${path}`);
-    xhr.setRequestHeader("X-Demo-User", persona);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("X-Requested-With", "docutrust");
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded / event.total);
     };
@@ -99,9 +128,10 @@ export function uploadRequest<T>(
   });
 }
 
-export async function downloadDocument(id: number, filename: string, persona: string) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function downloadDocument(id: number, filename: string, _persona?: string) {
   if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
-  const response = await fetch(`${API_BASE}/api/workspace/documents/${id}/file/`, { headers: { "X-Demo-User": persona } });
+  const response = await fetch(`${API_BASE}/api/workspace/documents/${id}/file/`, { credentials: "include", headers: GUARD });
   if (!response.ok) throw await readError(response);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
@@ -121,6 +151,7 @@ export type Role = {
   description: string;
   permissions: string[];
   is_system: boolean;
+  rank: number;
 };
 export type Member = {
   id: number;
@@ -131,6 +162,8 @@ export type Member = {
   reports_to_id: number | null;
   managed_department_ids: number[];
   is_active: boolean;
+  status: "active" | "deactivated";
+  email: string;
   is_protected: boolean;
 };
 export type Capabilities = {
@@ -138,6 +171,7 @@ export type Capabilities = {
   create_rooms: boolean;
   manage_departments: boolean;
   manage_members: boolean;
+  invite_members: boolean;
   manage_roles: boolean;
   view_audit: boolean;
   manage_announcements: boolean;
@@ -169,7 +203,7 @@ export type Bootstrap = {
   permission_catalog: { key: string; label: string; description: string }[];
   models: ModelCatalog;
   limits: { max_upload_bytes: number; extensions: string[] };
-  demo_notice: string;
+  workspace: { id: number; name: string };
 };
 export type DocumentItem = {
   id: number;
@@ -326,7 +360,8 @@ export async function downloadFromApi(path: string, filename: string, persona: s
   if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
   const response = await fetch(`${API_BASE}/api/workspace${path}`, {
     method: json === undefined ? "GET" : "POST",
-    headers: { "X-Demo-User": persona, ...(json === undefined ? {} : { "Content-Type": "application/json" }) },
+    credentials: "include",
+    headers: { ...GUARD, ...(json === undefined ? {} : { "Content-Type": "application/json" }) },
     body: json === undefined ? undefined : JSON.stringify(json),
   });
   if (!response.ok) throw await readError(response);
@@ -337,3 +372,14 @@ export async function downloadFromApi(path: string, filename: string, persona: s
   link.click();
   URL.revokeObjectURL(url);
 }
+
+export type Invite = {
+  id: number;
+  email: string;
+  role: { code: string; name: string };
+  department: { id: number; name: string } | null;
+  state: "pending" | "used" | "revoked" | "expired";
+  expires_at: string;
+  created_at: string;
+  created_by: string;
+};

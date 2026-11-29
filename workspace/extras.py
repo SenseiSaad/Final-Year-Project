@@ -11,7 +11,7 @@ from django.utils import timezone
 from . import forms, providers
 from .audit import append_audit
 from .hierarchy import is_full_access, visible_member_ids
-from .models import AIMessage, AIThread, AttendanceRecord, DemoPersona, Note, WorkspaceDocument
+from .models import AIMessage, AIThread, AttendanceRecord, Membership, Note, WorkspaceDocument
 
 
 def draft_in_thread(actor, thread, question, template, provider, model):
@@ -109,7 +109,7 @@ def register(api, ApiError, body, text_field, fetch):
         people = []
         if allowed - {actor.persona.pk}:
             present = {r.member_id: r for r in AttendanceRecord.objects.filter(day=today, member_id__in=allowed)}
-            for m in DemoPersona.objects.filter(pk__in=allowed, is_active=True).select_related("role").order_by("display_name"):
+            for m in Membership.objects.filter(pk__in=allowed, status="active", workspace_id=actor.workspace_id).select_related("role").order_by("display_name"):
                 rec = present.get(m.pk)
                 people.append({
                     "id": m.pk, "display_name": m.display_name, "role": m.role.name,

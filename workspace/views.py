@@ -1,12 +1,7 @@
-"""JSON API for the public demo workspace.
-
-There is no real login. The ``X-Demo-User`` header selects a synthetic persona
-and every handler resolves it and checks permissions server-side. That makes
-the role model demonstrable, but it is not authentication: do not store real
-or confidential documents here.
-"""
+"""JSON API. Every handler resolves the signed-in member first; every query starts from their workspace."""
 
 import json
+from contextvars import ContextVar
 from functools import wraps
 
 from django.core.exceptions import ValidationError
@@ -17,14 +12,15 @@ from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from .hierarchy import can_view_member
+from . import access
+from .hierarchy import can_view_member, subordinate_ids
 from . import extras, forms, providers, services
 from .audit import append_audit, people_summary, verify_chain
 from .models import (
     AIThread,
     Announcement,
     AuditEvent,
-    DemoPersona,
+    Membership,
     Department,
     Note,
     TeamMessage,
@@ -34,20 +30,22 @@ from .models import (
 )
 from .policies import (
     AccessScope,
-    UnknownPersona,
+    Unauthenticated,
     accessible_documents,
     can_assign_permissions,
     document_queryset,
     resolve_actor,
 )
 from .retrieval import ALLOWED_EXTENSIONS
-from .seed import PERMISSIONS, PROTECTED_USERNAMES
+from .permissions import PERMISSIONS as PERMISSION_ROWS
 
 MAX_JSON_BODY = 128 * 1024
-DEMO_NOTICE = (
-    "Public demo: this is not sign-in, and everyone enters as the Administrator. Use synthetic data only; "
-    "do not upload real or confidential documents."
-)
+CURRENT_WS = ContextVar("current_workspace", default=None)
+
+
+def ws(model):
+    """Rows of ``model`` in the caller's workspace. The first filter on every workspace query."""
+    return model.objects.filter(workspace_id=CURRENT_WS.get())
 
 
 class ApiError(Exception):
@@ -56,8 +54,8 @@ class ApiError(Exception):
         self.message, self.status, self.extra = message, status, extra
 
 
-def api(*methods, perm=None):
-    """Resolve the persona, enforce an optional permission, and map errors to JSON."""
+def api(*methods, perm=None, public=False):
+    """Resolve the signed-in member, enforce an optional permission, and map errors to JSON."""
 
     def decorator(view):
         @csrf_exempt
@@ -65,12 +63,17 @@ def api(*methods, perm=None):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
             try:
-                try:
-                    actor = resolve_actor(request)
-                except UnknownPersona as exc:
-                    raise ApiError(str(exc), 400) from None
+                actor = None
+                if not public:
+                    try:
+                        actor = resolve_actor(request)
+                    except Unauthenticated as exc:
+                        raise ApiError(str(exc), 401) from None
+                    CURRENT_WS.set(actor.workspace_id)
+                    if actor.persona.user.must_change_password and view.__name__ not in ("me", "change_password"):
+                        raise ApiError("Change your temporary password first.", 403, must_change_password=True)
                 if perm and not actor.can(perm):
-                    raise ApiError("This demo role is not allowed to do that.", 403)
+                    raise ApiError("You do not have permission to do that.", 403)
                 result = view(request, actor, *args, **kwargs)
             except ApiError as exc:
                 return JsonResponse({"error": exc.message, **exc.extra}, status=exc.status)
@@ -114,8 +117,10 @@ def text_field(payload, key, label, *, max_length, required=True, default=""):
 
 
 def fetch(model, pk, label="Item", queryset=None):
+    if queryset is None:
+        queryset = ws(model) if any(f.name == "workspace" for f in model._meta.fields) else model.objects
     try:
-        return (queryset if queryset is not None else model.objects).get(pk=int(pk))
+        return queryset.get(pk=int(pk))
     except (model.DoesNotExist, TypeError, ValueError):
         raise ApiError(f"{label} not found.", 404) from None
 
@@ -141,7 +146,7 @@ def department_json(dept):
 def role_json(role):
     return {
         "id": role.pk, "code": role.code, "name": role.name, "description": role.description,
-        "permissions": role.permissions or [], "is_system": role.is_system,
+        "permissions": role.permissions or [], "is_system": role.is_system, "rank": role.rank,
     }
 
 
@@ -155,12 +160,14 @@ def member_json(member):
         "reports_to_id": member.reports_to_id,
         "managed_department_ids": [d.pk for d in member.managed_departments.all()],
         "is_active": member.is_active,
-        "is_protected": member.username in PROTECTED_USERNAMES,
+        "status": member.status,
+        "email": member.email,
+        "is_protected": member.role.code == "owner",
     }
 
 
 def members_queryset():
-    return DemoPersona.objects.select_related("role", "department").prefetch_related("managed_departments")
+    return ws(Membership).select_related("role", "department").prefetch_related("managed_departments")
 
 
 def access_summary(doc):
@@ -245,8 +252,9 @@ def capabilities(actor):
         "upload_scope": actor.can("documents.manage"),
         "create_rooms": actor.can("rooms.create"),
         "manage_departments": actor.can("departments.manage"),
-        "manage_members": actor.can("members.manage"),
-        "manage_roles": actor.can("roles.manage"),
+        "manage_members": actor.can("users.manage") or actor.can("users.manage_scoped"),
+        "invite_members": actor.can("users.invite") or actor.can("users.invite_scoped"),
+        "manage_roles": actor.can("roles.edit"),
         "view_audit": actor.can("audit.view"),
         "manage_announcements": actor.can("announcements.manage"),
     }
@@ -265,16 +273,16 @@ def bootstrap(request, actor):
             "department": department_json(actor.department) if actor.department else None,
         },
         "capabilities": capabilities(actor),
-        "personas": [member_json(m) for m in members_queryset().filter(is_active=True)],
-        "departments": [department_json(d) for d in Department.objects.all()],
-        "roles": [role_json(r) for r in WorkspaceRole.objects.all()],
-        "permission_catalog": [{"key": k, "label": label, "description": desc} for k, label, desc in PERMISSIONS],
+        "personas": [member_json(m) for m in members_queryset().filter(status="active")],
+        "departments": [department_json(d) for d in ws(Department).all()],
+        "roles": [role_json(r) for r in ws(WorkspaceRole).all()],
+        "permission_catalog": [{"key": k, "label": label, "description": desc} for k, label, desc in PERMISSION_ROWS],
         "models": providers.provider_catalog(),
         "limits": {
             "max_upload_bytes": services.max_upload_bytes(),
             "extensions": sorted(ALLOWED_EXTENSIONS),
         },
-        "demo_notice": DEMO_NOTICE,
+        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name},
     }
 
 
@@ -294,9 +302,9 @@ def parse_grants(raw):
     departments = ids_list(payload.get("departments", []), "Department grants")
     personas = ids_list(payload.get("personas", []), "Person grants")
     found = {
-        "roles": list(WorkspaceRole.objects.filter(pk__in=roles)),
-        "departments": list(Department.objects.filter(pk__in=departments)),
-        "personas": list(DemoPersona.objects.filter(pk__in=personas)),
+        "roles": list(ws(WorkspaceRole).filter(pk__in=roles)),
+        "departments": list(ws(Department).filter(pk__in=departments)),
+        "personas": list(ws(Membership).filter(pk__in=personas)),
     }
     if (len(found["roles"]), len(found["departments"]), len(found["personas"])) != (
         len(roles), len(departments), len(personas)
@@ -322,6 +330,8 @@ def documents(request, actor):
         docs = accessible_documents(actor)
         return {"documents": [document_json(d, actor) for d in docs]}
 
+    if not (actor.can("documents.upload") or actor.can("documents.manage")):
+        raise ApiError("Your role cannot upload documents.", 403)
     upload = request.FILES.get("file")
     if not upload:
         raise ApiError("Choose a file to upload.")
@@ -347,12 +357,12 @@ def documents(request, actor):
         )
     except ValueError as exc:
         raise ApiError(str(exc)) from None
-    document = fetch(WorkspaceDocument, document.pk, queryset=document_queryset())
+    document = fetch(WorkspaceDocument, document.pk, queryset=document_queryset(actor))
     return {"document": document_json(document, actor)}, 201
 
 
 def visible_document(actor, document_id):
-    document = fetch(WorkspaceDocument, document_id, "Document", document_queryset())
+    document = fetch(WorkspaceDocument, document_id, "Document", document_queryset(actor))
     if not AccessScope(actor).can_access_document(document):
         raise ApiError("Document not found.", 404)
     return document
@@ -399,7 +409,7 @@ def document_detail(request, actor, document_id):
             document.role_grants.set(grants["roles"])
             document.department_grants.set(grants["departments"])
             document.persona_grants.set(grants["personas"])
-        document = fetch(WorkspaceDocument, document.pk, queryset=document_queryset())
+        document = fetch(WorkspaceDocument, document.pk, queryset=document_queryset(actor))
         after = access_summary(document)
         changes = {"title": document.title, "access_mode": document.access_mode, "access": after, "previous_access": before}
         append_audit(actor, "document.access.update", "document", document.pk, changes)
@@ -464,12 +474,12 @@ def ask_in_thread(actor, thread, payload):
     return {"thread": thread_json(thread), "messages": [message_json(user_message), message_json(reply)]}
 
 
-@api("GET", "POST")
+@api("GET", "POST", perm="chat.use")
 def chat_threads(request, actor):
     if request.method == "GET":
         return {"threads": [thread_json(t) for t in AIThread.objects.filter(owner=actor.persona)[:100]]}
     payload = body(request) if request.body and request.content_type == "application/json" else {}
-    thread = AIThread.objects.create(owner=actor.persona)
+    thread = AIThread.objects.create(owner=actor.persona, workspace_id=actor.workspace_id)
     if "question" not in payload:
         append_audit(actor, "chat.thread.create", "chat", thread.pk)
         return {"thread": thread_json(thread)}, 201
@@ -493,7 +503,7 @@ def chat_thread_detail(request, actor, thread_id):
     return {"thread": thread_json(thread), "messages": [message_json(m) for m in thread.messages.all()]}
 
 
-@api("POST")
+@api("POST", perm="chat.use")
 def chat_messages(request, actor, thread_id):
     return ask_in_thread(actor, own_thread(actor, thread_id), body(request))
 
@@ -501,7 +511,7 @@ def chat_messages(request, actor, thread_id):
 # ------------------------------------------------------------------ team rooms
 
 def rooms_queryset():
-    return TeamRoom.objects.select_related("department", "created_by").prefetch_related("members")
+    return ws(TeamRoom).select_related("department", "created_by").prefetch_related("members")
 
 
 def visible_room(actor, room_id):
@@ -528,7 +538,7 @@ def apply_room_fields(payload, room, actor, *, creating):
     members = None
     if "member_ids" in payload:
         wanted = ids_list(payload["member_ids"], "Members")
-        members = list(DemoPersona.objects.filter(pk__in=wanted, is_active=True))
+        members = list(ws(Membership).filter(pk__in=wanted, status="active"))
         if len(members) != len(wanted):
             raise ApiError("One or more members do not exist.")
     if scope == "members" and creating and members is None:
@@ -544,7 +554,7 @@ def team_rooms(request, actor):
     if not actor.can("rooms.create"):
         raise ApiError("This demo role is not allowed to create rooms.", 403)
     payload = body(request)
-    room = TeamRoom(created_by=actor.persona)
+    room = TeamRoom(created_by=actor.persona, workspace_id=actor.workspace_id)
     members = apply_room_fields(payload, room, actor, creating=True)
     try:
         with transaction.atomic():
@@ -590,6 +600,8 @@ def team_messages(request, actor, room_id):
             raise ApiError("after must be a number.") from None
         rows = room.messages.filter(pk__gt=after).order_by("-id")[:200]
         return {"room": room_json(room, actor), "messages": [room_message_json(m) for m in reversed(list(rows))]}
+    if not actor.can("rooms.post"):
+        raise ApiError("Your role cannot post in rooms.", 403)
     payload = body(request)
     content = text_field(payload, "content", "Message", max_length=4000)
     message = TeamMessage.objects.create(room=room, sender=actor.persona, sender_label=actor.label, content=content)
@@ -602,11 +614,12 @@ def team_messages(request, actor, room_id):
 @api("GET", "POST")
 def departments(request, actor):
     if request.method == "GET":
-        return {"departments": [department_json(d) for d in Department.objects.all()]}
+        return {"departments": [department_json(d) for d in ws(Department).all()]}
     if not actor.can("departments.manage"):
-        raise ApiError("This demo role is not allowed to manage departments.", 403)
+        raise ApiError("You do not have permission to manage departments.", 403)
     payload = body(request)
     department = Department(
+        workspace_id=actor.workspace_id,
         name=text_field(payload, "name", "Name", max_length=100),
         description=text_field(payload, "description", "Description", max_length=500, required=False),
         parent=department_or_none(payload.get("parent_id")),
@@ -647,35 +660,35 @@ def department_detail(request, actor, department_id):
     return {"department": department_json(department)}
 
 
-def apply_member_fields(payload, member, actor, *, creating):
-    if creating or "display_name" in payload:
+def apply_member_fields(payload, member, actor):
+    """Update an existing member. Rank, scope and the Owner rules are enforced here."""
+    if not access.can_manage_member(actor, member):
+        raise ApiError("You cannot change this member.", 403)
+    if "display_name" in payload:
         member.display_name = text_field(payload, "display_name", "Name", max_length=120)
-    if creating:
-        username = slugify(text_field(payload, "username", "Username", max_length=80, required=False) or member.display_name)[:80]
-        if not username:
-            raise ApiError("Username must contain letters or digits.")
-        member.username = username
-    if creating or "role" in payload:
-        role = WorkspaceRole.objects.filter(code=payload.get("role")).first()
+    if "role" in payload:
+        role = ws(WorkspaceRole).filter(code=payload.get("role")).first()
         if role is None:
             raise ApiError("Choose an existing role.")
-        if (role.pk != member.role_id if member.pk else True) and not can_assign_permissions(actor, role.permissions):
-            raise ApiError("You cannot assign a role with permissions you do not hold.", 403)
-        if member.username == "admin" and role.code != "admin":
-            raise ApiError("The built-in Admin member must keep the Admin role.", 409)
+        if role.pk != member.role_id and not access.can_assign_role(actor, role):
+            raise ApiError("You cannot assign a role at or above your own.", 403)
         member.role = role
-    if "department_id" in payload or creating:
-        member.department = department_or_none(payload.get("department_id"))
+    if "department_id" in payload:
+        department = access.workspace_department(actor, payload["department_id"])
+        if department is False:
+            raise ApiError("Department not found.", 404)
+        if not access.can_place_in(actor, department):
+            raise ApiError("You can only place people in departments you manage.", 403)
+        member.department = department
+    if ("reports_to_id" in payload or "managed_department_ids" in payload) and not actor.can("users.manage"):
+        raise ApiError("Only full member managers can change reporting lines or managed departments.", 403)
     if "reports_to_id" in payload:
-        member.reports_to = None if payload["reports_to_id"] in (None, "") else fetch(DemoPersona, payload["reports_to_id"], "Manager")
-    if "is_active" in payload:
-        if not isinstance(payload["is_active"], bool):
-            raise ApiError("is_active must be true or false.")
-        if member.username == "admin" and not payload["is_active"]:
-            raise ApiError("The built-in Admin member cannot be deactivated.", 409)
-        member.is_active = payload["is_active"]
+        boss = None if payload["reports_to_id"] in (None, "") else fetch(Membership, payload["reports_to_id"], "Manager")
+        if boss is not None and (boss.pk == member.pk or boss.pk in subordinate_ids(member)):
+            raise ApiError("A person cannot report to themselves or to someone below them.")
+        member.reports_to = boss
     try:
-        member.full_clean(exclude=["username", "role", "department", "reports_to"])
+        member.full_clean(exclude=["username", "role", "department", "reports_to", "user", "workspace"])
     except ValidationError as exc:
         raise ApiError("; ".join(m for msgs in exc.message_dict.values() for m in msgs)) from None
 
@@ -684,45 +697,34 @@ def apply_member_fields(payload, member, actor, *, creating):
 def members(request, actor):
     if request.method == "GET":
         return {"members": [member_json(m) for m in members_queryset()]}
-    if not actor.can("members.manage"):
-        raise ApiError("This demo role is not allowed to manage members.", 403)
-    payload = body(request)
-    member = DemoPersona()
-    apply_member_fields(payload, member, actor, creating=True)
-    managed = ids_list(payload.get("managed_department_ids", []), "Managed departments")
-    try:
-        with transaction.atomic():
-            member.save()
-            member.managed_departments.set(Department.objects.filter(pk__in=managed))
-            append_audit(actor, "member.create", "member", member.pk, {"username": member.username, "role": member.role.code})
-    except IntegrityError:
-        raise ApiError("A member with that username already exists.", 409) from None
-    return {"member": member_json(fetch(DemoPersona, member.pk, queryset=members_queryset()))}, 201
+    from .auth_views import create_member
+
+    member, temp = create_member(request, actor)
+    return {"member": member_json(fetch(Membership, member.pk, queryset=members_queryset())), "temp_password": temp}, 201
 
 
-@api("PATCH", perm="members.manage")
+@api("PATCH")
 def member_detail(request, actor, member_id):
-    member = fetch(DemoPersona, member_id, "Member", members_queryset())
+    member = fetch(Membership, member_id, "Member", members_queryset())
     payload = body(request)
     managed = None
     if "managed_department_ids" in payload:
         managed = ids_list(payload["managed_department_ids"], "Managed departments")
     with transaction.atomic():
-        apply_member_fields(payload, member, actor, creating=False)
+        apply_member_fields(payload, member, actor)
         member.save()
         if managed is not None:
-            member.managed_departments.set(Department.objects.filter(pk__in=managed))
+            member.managed_departments.set(ws(Department).filter(pk__in=managed))
         append_audit(actor, "member.update", "member", member.pk, {
             "username": member.username, "role": member.role.code,
             "department": member.department.name if member.department else "",
-            "active": member.is_active,
         })
-    return {"member": member_json(fetch(DemoPersona, member.pk, queryset=members_queryset()))}
+    return {"member": member_json(fetch(Membership, member.pk, queryset=members_queryset()))}
 
 
 def parse_permissions(payload, actor):
     permissions = payload.get("permissions", [])
-    known = {k for k, _l, _d in PERMISSIONS} | {"*"}
+    known = {k for k, _l, _d in PERMISSION_ROWS}
     if not isinstance(permissions, list) or not all(isinstance(p, str) and p in known for p in permissions):
         raise ApiError("permissions must be a list of known permission keys.")
     permissions = sorted(set(permissions))
@@ -734,8 +736,8 @@ def parse_permissions(payload, actor):
 @api("GET", "POST")
 def roles(request, actor):
     if request.method == "GET":
-        return {"roles": [role_json(r) for r in WorkspaceRole.objects.all()]}
-    if not actor.can("roles.manage"):
+        return {"roles": [role_json(r) for r in ws(WorkspaceRole).all()]}
+    if not actor.can("roles.edit"):
         raise ApiError("This demo role is not allowed to manage roles.", 403)
     payload = body(request)
     name = text_field(payload, "name", "Name", max_length=80)
@@ -743,8 +745,11 @@ def roles(request, actor):
     if not code:
         raise ApiError("Code must contain letters or digits.")
     try:
+        rank = payload.get("rank", min(40, actor.role.rank - 1))
+        if not isinstance(rank, int) or isinstance(rank, bool) or not 1 <= rank < actor.role.rank:
+            raise ApiError("Rank must be below your own.", 403)
         role = WorkspaceRole.objects.create(
-            code=code, name=name,
+            workspace_id=actor.workspace_id, rank=rank, code=code, name=name,
             description=text_field(payload, "description", "Description", max_length=500, required=False),
             permissions=parse_permissions(payload, actor),
         )
@@ -754,7 +759,7 @@ def roles(request, actor):
     return {"role": role_json(role)}, 201
 
 
-@api("PATCH", "DELETE", perm="roles.manage")
+@api("PATCH", "DELETE", perm="roles.edit")
 def role_detail(request, actor, role_id):
     role = fetch(WorkspaceRole, role_id, "Role")
     if request.method == "DELETE":
@@ -764,8 +769,8 @@ def role_detail(request, actor, role_id):
         role.delete()
         return {"deleted": True}
     payload = body(request)
-    if role.code == "admin":
-        raise ApiError("The Admin role is fixed.", 409)
+    if role.is_system or role.rank >= actor.role.rank:
+        raise ApiError("Built-in roles and roles at or above your own cannot be edited.", 409)
     if "name" in payload:
         role.name = text_field(payload, "name", "Name", max_length=80)
     if "description" in payload:
@@ -803,17 +808,17 @@ def paged_events(queryset, limit, before):
 @api("GET", perm="audit.view")
 def audit_list(request, actor):
     limit, before = page_params(request)
-    queryset = AuditEvent.objects.all()
+    queryset = ws(AuditEvent).all()
     if request.GET.get("type"):
         queryset = queryset.filter(event_type__startswith=request.GET["type"][:60])
     result = paged_events(queryset, limit, before)
-    result["total"] = AuditEvent.objects.count()
+    result["total"] = ws(AuditEvent).count()
     return result
 
 
 @api("GET", perm="audit.view")
 def audit_summary(request, actor):
-    totals, searches, uploads, shares = people_summary()
+    totals, searches, uploads, shares = people_summary(actor.workspace_id)
     people = []
     for member in members_queryset():
         row = totals.get(member.pk)
@@ -825,22 +830,22 @@ def audit_summary(request, actor):
             "uploads": uploads.get(member.pk, 0),
             "shares": shares.get(member.pk, 0),
         })
-    head = AuditEvent.objects.order_by("-sequence").first()
+    head = ws(AuditEvent).order_by("-sequence").first()
     return {
         "people": people,
-        "total_events": AuditEvent.objects.count(),
+        "total_events": ws(AuditEvent).count(),
         "head_hash": head.event_hash if head else None,
     }
 
 
 @api("GET", perm="audit.view")
 def audit_user_history(request, actor, member_id):
-    member = fetch(DemoPersona, member_id, "Member", members_queryset())
+    member = fetch(Membership, member_id, "Member", members_queryset())
     if not can_view_member(actor, member):
         raise ApiError("You can only open timelines for yourself and the people below you.", 403)
     limit, before = page_params(request)
-    result = paged_events(AuditEvent.objects.filter(actor=member), limit, before)
-    result["total"] = AuditEvent.objects.filter(actor=member).count()
+    result = paged_events(ws(AuditEvent).filter(actor=member), limit, before)
+    result["total"] = ws(AuditEvent).filter(actor=member).count()
     result["user"] = member_json(member)
     if not before:
         append_audit(actor, "audit.history.view", "member", member.pk, {"viewed": member.display_name})
@@ -849,7 +854,7 @@ def audit_user_history(request, actor, member_id):
 
 @api("GET", perm="audit.view")
 def audit_verify(request, actor):
-    valid, checked, first_invalid, head = verify_chain()
+    valid, checked, first_invalid, head = verify_chain(actor.workspace_id)
     append_audit(actor, "audit.verify", "audit", "chain", {"valid": valid, "events_checked": checked})
     return {"valid": valid, "events_checked": checked, "first_invalid_sequence": first_invalid, "head_hash": head}
 
@@ -924,10 +929,10 @@ def apply_announcement_fields(payload, item, *, creating):
 @api("GET", "POST")
 def announcements(request, actor):
     if request.method == "GET":
-        return {"announcements": [announcement_json(a) for a in Announcement.objects.all()[:200]]}
+        return {"announcements": [announcement_json(a) for a in ws(Announcement).all()[:200]]}
     if not actor.can("announcements.manage"):
-        raise ApiError("This demo role is not allowed to post announcements.", 403)
-    item = Announcement(author=actor.persona, author_label=actor.label)
+        raise ApiError("You do not have permission to post announcements.", 403)
+    item = Announcement(author=actor.persona, author_label=actor.label, workspace_id=actor.workspace_id)
     apply_announcement_fields(body(request), item, creating=True)
     item.save()
     append_audit(actor, "announcement.create", "announcement", item.pk, {"title": item.title, "level": item.level})

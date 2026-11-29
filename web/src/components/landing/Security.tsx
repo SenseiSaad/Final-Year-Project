@@ -31,8 +31,8 @@ export function Security({ maxFileMb }: { maxFileMb: number }) {
     },
     {
       icon: UserRoundCog,
-      title: "Open demo access",
-      text: "Sign-in is open in this demo and everyone enters as an administrator. Use synthetic documents only, never real employee or customer data.",
+      title: "Separate workspaces",
+      text: "Every workspace is isolated from the others, and people join only by invitation or an account an administrator creates. This is a prototype: use test documents until it has been reviewed.",
     },
   ];
 

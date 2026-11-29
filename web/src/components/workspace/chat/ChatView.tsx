@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, PanelLeftClose, PanelLeftOpen, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { TransitionLink } from "@/components/motion/TransitionLink";
@@ -45,7 +45,7 @@ export function ChatView() {
 
 function ChatSkeleton() {
   return (
-    <div className="grid h-[calc(100dvh-3.5rem)] min-h-[520px] grid-cols-1 lg:grid-cols-[288px_minmax(0,1fr)]" aria-busy="true">
+    <div className="absolute inset-0 grid min-h-0 grid-cols-1 lg:grid-cols-[288px_minmax(0,1fr)]" aria-busy="true">
       <div className="hidden border-r border-line p-4 lg:grid lg:content-start lg:gap-2">
         <Skeleton className="h-8 w-24" />
         {Array.from({ length: 5 }, (_, i) => (
@@ -67,6 +67,13 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   const [activeId, setActiveId] = useState<number | null>(null);
   const [view, setView] = useState<"list" | "chat">("chat");
+  const [listOpen, setListOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem("docutrust.chat-list") !== "closed";
+    } catch {
+      return true;
+    }
+  });
   const [paneKey, setPaneKey] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conv, setConv] = useState<{ loading: boolean; error: string | null }>({ loading: false, error: null });
@@ -139,6 +146,18 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
   function openThread(id: number) {
     select(id);
     void loadConversation(id);
+  }
+
+  function toggleList() {
+    setListOpen((open) => {
+      const next = !open;
+      try {
+        window.localStorage.setItem("docutrust.chat-list", next ? "open" : "closed");
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
   }
 
   function updateChoice(next: Choice) {
@@ -214,8 +233,8 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
   };
 
   return (
-    <div className="grid h-[calc(100dvh-3.5rem)] min-h-[520px] grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[288px_minmax(0,1fr)]">
-      <aside aria-label="Conversations" className={cn("min-h-0 min-w-0 flex-col border-line lg:flex lg:border-r", view === "list" ? "flex" : "hidden")}>
+    <div className={cn("absolute inset-0 grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]", listOpen ? "lg:grid-cols-[288px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]")}>
+      <aside aria-label="Conversations" className={cn("min-h-0 min-w-0 flex-col border-line lg:flex lg:border-r", view === "list" ? "flex" : "hidden", !listOpen && "lg:hidden")}>
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
           <h1 className="text-[16px] font-medium">AI chat</h1>
           <Button variant="secondary" size="sm" onClick={() => select(null)}>
@@ -257,6 +276,17 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
         <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 sm:px-5">
           <Button variant="ghost" size="icon" className="-ml-1 lg:hidden" aria-label="Back to conversations" onClick={() => setView("list")}>
             <ArrowLeft className="size-[18px]" strokeWidth={1.5} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden lg:inline-flex"
+            aria-label={listOpen ? "Hide conversations" : "Show conversations"}
+            title={listOpen ? "Hide conversations" : "Show conversations"}
+            aria-expanded={listOpen}
+            onClick={toggleList}
+          >
+            {listOpen ? <PanelLeftClose className="size-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="size-[18px]" strokeWidth={1.5} />}
           </Button>
           <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium">{title}</h2>
           {activeId !== null && (

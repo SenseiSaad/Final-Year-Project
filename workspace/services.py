@@ -59,7 +59,7 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise ValueError(UNSUPPORTED_MESSAGE)
-    if WorkspaceDocument.objects.count() >= max_documents():
+    if WorkspaceDocument.objects.filter(workspace_id=actor.workspace_id).count() >= max_documents():
         raise ValueError("This demo workspace has reached its document limit. Delete a document first.")
     limit = max_upload_bytes()
     if uploaded_file.size > limit:
@@ -72,6 +72,7 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
         raise ValueError("No readable text was found in this file. Scanned PDFs need a text layer.")
 
     document = WorkspaceDocument(
+            workspace_id=actor.workspace_id,
         title=(title or "").strip()[:200] or os.path.splitext(filename)[0][:200] or "Untitled",
         original_filename=filename,
         mime_type=MIME_BY_EXTENSION[ext],

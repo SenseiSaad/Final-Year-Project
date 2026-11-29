@@ -5,10 +5,11 @@ from django.db.models import Count, Max
 from .models import GENESIS_HASH, AuditEvent, audit_digest
 
 
-def append_audit(actor, event_type, object_type="", object_id="", details=None):
-    """Record one event with a snapshot of who did it. ``actor`` may be None for system events."""
+def append_audit(actor, event_type, object_type="", object_id="", details=None, workspace_id=None):
+    """Record one event in the actor's workspace chain. ``actor`` may be None for platform events."""
     persona = actor.persona if actor else None
     return AuditEvent.objects.create(
+        workspace_id=persona.workspace_id if persona else workspace_id,
         actor=persona,
         actor_label=persona.display_name if persona else "System",
         actor_role=persona.role.name if persona else "System",
@@ -20,10 +21,10 @@ def append_audit(actor, event_type, object_type="", object_id="", details=None):
     )
 
 
-def verify_chain():
-    """Recompute every hash. Returns (valid, checked, first_invalid_sequence, head_hash)."""
+def verify_chain(workspace_id=None):
+    """Recompute every hash of one workspace chain. Returns (valid, checked, first_invalid_sequence, head_hash)."""
     previous_hash, checked = GENESIS_HASH, 0
-    for expected, event in enumerate(AuditEvent.objects.order_by("sequence").iterator(), start=1):
+    for expected, event in enumerate(AuditEvent.objects.filter(workspace_id=workspace_id).order_by("sequence").iterator(), start=1):
         if (
             event.sequence != expected
             or event.previous_hash != previous_hash
@@ -40,11 +41,11 @@ UPLOAD_TYPES = ("document.upload",)
 SHARE_TYPES = ("document.access.update",)
 
 
-def people_summary():
+def people_summary(workspace_id):
     """Per-person activity counts used by the audit overview."""
     rows = {
         row["actor"]: row
-        for row in AuditEvent.objects.exclude(actor=None)
+        for row in AuditEvent.objects.filter(workspace_id=workspace_id).exclude(actor=None)
         .values("actor")
         .annotate(total=Count("id"), last=Max("timestamp"))
     }
@@ -52,7 +53,7 @@ def people_summary():
     def counts(types):
         return {
             row["actor"]: row["n"]
-            for row in AuditEvent.objects.filter(event_type__in=types, actor__isnull=False)
+            for row in AuditEvent.objects.filter(workspace_id=workspace_id, event_type__in=types, actor__isnull=False)
             .values("actor")
             .annotate(n=Count("id"))
         }

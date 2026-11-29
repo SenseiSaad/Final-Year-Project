@@ -42,14 +42,16 @@ export default function PrivacyPage() {
       <h2 id="website">What this website collects</h2>
       <p>
         This website is hosted by Vercel. Vercel receives and logs requests made to the site, including IP addresses,
-        as part of running it. The early-access form is handled by the DocuTrust application server described below.
+        as part of running it. The early-access form is handled by the DocuTrust Django server, which in this demo runs
+        on the same machine as the workspace.
       </p>
       <h3>When you request early access</h3>
       <p>
         The request form asks for your full name, work email, organisation, team size, the plan you are interested in
         and an optional note. We store these details in the DocuTrust database on the Django application server that
-        runs the request form. The hosting provider and region for that server are to be decided. We do not send the
-        details to any mailing, analytics or advertising service.
+        runs the request form. In this demo that server is the same machine that runs the workspace; if it moves to a
+        hosted provider, we will name the host and region here before public use. We do not send the details to any
+        mailing, analytics or advertising service.
       </p>
       <h3>Cookies and browser storage</h3>
       <ul>
@@ -114,6 +116,10 @@ export default function PrivacyPage() {
         reports or telemetry to us.
       </p>
       <p>
+        The demo on this website runs the same workspace on the server that serves the site, so the sample documents
+        and demo accounts live there. A self-installed copy keeps all of it on the organisation&apos;s own computer.
+      </p>
+      <p>
         For workspace data, the organisation that installs the workspace is the controller. It decides who has
         accounts, which documents are uploaded and how long they are kept, and it is responsible for that data. We
         receive workspace data only if the organisation sends it to us for support, and we use it only to answer that
@@ -132,6 +138,12 @@ export default function PrivacyPage() {
         free tiers may use submitted data to improve Google&apos;s models. Administrators handling sensitive documents
         should use a paid API tier or keep chat on the local model. The workspace shows a notice on every screen while
         cloud chat is active. Search indexing always stays on the local machine.
+      </p>
+      <p>
+        An administrator may also connect a Hosted provider, meaning any service that implements the OpenAI chat API.
+        While it is on, the question and the passages retrieved for it are sent to that provider under its terms. The
+        same responsibility applies: the administrator must have the right to send that data and must choose a
+        provider and plan that suit it.
       </p>
 
       <h2 id="rights">Your rights</h2>

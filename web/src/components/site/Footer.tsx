@@ -21,6 +21,14 @@ export function Footer() {
         <div className="space-y-4">
           <Logo />
           <p className="font-serif text-[24px] leading-tight text-ink-2">Every answer has a source</p>
+          <a
+            href="https://github.com/SenseiSaad/Final-Year-Project"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-block text-[14px] text-ink-2 underline underline-offset-[3px] transition-colors hover:text-ink"
+          >
+            Source on GitHub
+          </a>
         </div>
         {[product, legal].map((group, i) => (
           <ul key={i} className="grid content-start gap-3">

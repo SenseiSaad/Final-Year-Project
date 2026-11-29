@@ -7,14 +7,31 @@ import { ToastProvider } from "@/components/ui/Toast";
 
 import "./globals.css";
 
+import { siteDescription, siteName, siteUrl } from "@/lib/site";
+
 const sans = localFont({ src: "./fonts/geist-sans.woff2", variable: "--font-geist", weight: "100 900", display: "swap" });
 const mono = localFont({ src: "./fonts/geist-mono.woff2", variable: "--font-geist-mono", weight: "100 900", display: "swap" });
 const display = localFont({ src: "./fonts/newsreader-display.woff2", variable: "--font-display", weight: "400", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: { default: "DocuTrust AI · Every answer has a source", template: "%s · DocuTrust AI" },
-  description:
-    "DocuTrust AI answers questions from your team's own documents, only from files each person may open, with the source passage attached.",
+  description: siteDescription,
+  applicationName: siteName,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: siteUrl,
+    siteName,
+    title: "DocuTrust AI · Every answer has a source",
+    description: siteDescription,
+    locale: "en_GB",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DocuTrust AI · Every answer has a source",
+    description: siteDescription,
+  },
   icons: { icon: "/icon.svg" },
 };
 

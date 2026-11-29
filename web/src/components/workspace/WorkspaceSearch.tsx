@@ -8,7 +8,7 @@ import { CommandPalette, type PaletteItem } from "@/components/search/CommandPal
 import { useLiquidTheme } from "@/components/theme/useLiquidTheme";
 import type { Announcement, DocumentItem, Note, SearchHit } from "@/lib/workspace-api";
 
-import { signOut } from "./session";
+import { logout } from "@/lib/auth";
 import { useWorkspace } from "./WorkspaceContext";
 
 const Context = createContext<{ openSearch: () => void } | null>(null);
@@ -144,7 +144,7 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
     }
     list.push(
       { id: "act-theme", label: `Switch to ${next} theme`, hint: "Action", icon: dark ? Sun : Moon, keywords: "dark light black white appearance", perform: () => toggle() },
-      { id: "act-out", label: "Sign out", hint: "Action", icon: LogOut, keywords: "log out leave", perform: () => { signOut(); go("/login"); } },
+      { id: "act-out", label: "Sign out", hint: "Action", icon: LogOut, keywords: "log out leave", perform: () => { void logout().finally(() => go("/login", { replace: true })); } },
     );
     return list;
   }, [caps, dark, go, hits, loaded, next, toggle]);
