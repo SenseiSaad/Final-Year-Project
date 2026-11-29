@@ -1,3 +1,7 @@
+"use client";
+
+import { useLanguage } from "@/lib/i18n";
+
 import { SectionHead } from "./SectionHead";
 
 const founders = [
@@ -19,6 +23,7 @@ const founders = [
 ];
 
 export function Founders() {
+  const { t } = useLanguage();
   return (
     <section id="founders" aria-labelledby="founders-title" className="border-t border-line py-28 md:py-36">
       <div className="container-page">
@@ -27,8 +32,8 @@ export function Founders() {
           {founders.map((person) => (
             <li key={person.name} data-reveal className="grid items-baseline gap-3 py-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.4fr)] md:gap-10">
               <h3 className="font-serif text-[28px] leading-[1.15] tracking-[-0.015em] md:text-[34px]">{person.name}</h3>
-              <p className="text-[15px] font-medium">{person.role}</p>
-              <p className="text-[15px] leading-[26px] text-ink-2">{person.focus}</p>
+              <p className="text-[15px] font-medium">{t(person.role)}</p>
+              <p className="text-[15px] leading-[26px] text-ink-2">{t(person.focus)}</p>
             </li>
           ))}
         </ul>

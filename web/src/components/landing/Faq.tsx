@@ -5,11 +5,15 @@ import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import type { Facts } from "@/lib/facts";
-import { FAQ } from "@/lib/faq";
+import { FAQ, FAQ_UR } from "@/lib/faq";
+
+import { useLanguage } from "@/lib/i18n";
 
 import { SectionHead } from "./SectionHead";
 
 export function Faq({ facts }: { facts: Facts }) {
+  const { lang } = useLanguage();
+  const entries = lang === "ur" ? FAQ_UR : FAQ;
   const [open, setOpen] = useState<Set<number>>(new Set([0]));
 
   // The search bar can open a specific question
@@ -37,7 +41,7 @@ export function Faq({ facts }: { facts: Facts }) {
       <div className="container-page grid gap-14 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-20">
         <SectionHead id="faq-title" title="Questions teams ask first" lead="Straight answers about models, files and access." />
         <div data-reveal className="border-t border-line">
-          {FAQ.map((item, i) => {
+          {entries.map((item, i) => {
             const isOpen = open.has(i);
             return (
               <div key={item.q} className="border-b border-line">

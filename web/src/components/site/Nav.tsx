@@ -4,10 +4,12 @@ import { Menu, Search, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { LanguageToggle } from "@/components/site/LanguageToggle";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { useSiteSearch } from "@/components/search/SiteSearch";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Button, buttonStyles } from "@/components/ui/Button";
+import { useLanguage } from "@/lib/i18n";
 import { openEarlyAccess } from "@/lib/early-access";
 import { cn } from "@/lib/cn";
 
@@ -28,6 +30,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 export function Nav() {
   const pathname = usePathname();
   const { openSearch } = useSiteSearch();
+  const { t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
   const [active, setActive] = useState<string | null>(null);
@@ -85,7 +88,7 @@ export function Nav() {
               aria-current={active === link.id ? "location" : undefined}
               className="group relative rounded-[8px] px-3 py-2 text-[14px] text-ink-2 transition-colors duration-150 hover:text-ink aria-[current=location]:text-ink"
             >
-              {link.label}
+              {t(link.label)}
               <span className="absolute inset-x-3 bottom-1 h-px origin-left scale-x-0 bg-ink transition-transform duration-300 ease-soft group-aria-[current=location]:scale-x-100" />
             </TransitionLink>
           ))}
@@ -95,21 +98,22 @@ export function Nav() {
           <button
             type="button"
             onClick={openSearch}
-            aria-label="Search"
+            aria-label={t("Search")}
             className="inline-flex h-10 items-center gap-3 rounded-[10px] border border-line-strong px-3 text-[14px] text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink max-sm:w-10 max-sm:justify-center max-sm:px-0 sm:min-w-44"
           >
             <Search className="size-4 shrink-0" strokeWidth={1.5} />
-            <span className="hidden flex-1 text-left sm:block">Search</span>
+            <span className="hidden flex-1 text-left sm:block">{t("Search")}</span>
             <span className="kbd hidden sm:inline-flex" aria-hidden="true">
               {mac ? "⌘K" : "Ctrl K"}
             </span>
           </button>
+          <LanguageToggle />
           <ThemeToggle />
           <TransitionLink href="/login" className="hidden h-10 items-center rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:text-ink md:inline-flex">
-            Sign in
+            {t("Sign in")}
           </TransitionLink>
           <Button className="max-md:hidden" onClick={openEarlyAccess}>
-            Request early access
+            {t("Request early access")}
           </Button>
           <button
             type="button"
@@ -129,12 +133,12 @@ export function Nav() {
           <div className="container-page grid gap-1 pb-5 pt-1">
             {links.map((link) => (
               <TransitionLink key={link.id} href={link.href} onClick={() => setMenu(false)} className="rounded-[10px] px-3 py-3 text-[16px] text-ink-2 hover:bg-hover hover:text-ink">
-                {link.label}
+                {t(link.label)}
               </TransitionLink>
             ))}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <TransitionLink href="/login" onClick={() => setMenu(false)} className={buttonStyles({ variant: "secondary", size: "lg" })}>
-                Sign in
+                {t("Sign in")}
               </TransitionLink>
               <Button
                 size="lg"
@@ -143,7 +147,7 @@ export function Nav() {
                   openEarlyAccess();
                 }}
               >
-                Request access
+                {t("Request access")}
               </Button>
             </div>
           </div>

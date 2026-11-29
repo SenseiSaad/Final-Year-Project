@@ -6,6 +6,8 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { MessageSquare, SearchCheck, Upload } from "lucide-react";
 import { useRef } from "react";
 
+import { useLanguage } from "@/lib/i18n";
+
 import { SectionHead } from "./SectionHead";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
@@ -30,6 +32,7 @@ const steps = [
 
 export function HowItWorks() {
   const root = useRef<HTMLElement>(null);
+  const { t } = useLanguage();
 
   // A line draws itself along the steps as you scroll through them
   useGSAP(
@@ -62,8 +65,8 @@ export function HowItWorks() {
                 </span>
                 <span className="bg-bg pr-3 font-mono text-[12px] text-ink-3">0{i + 1}</span>
               </div>
-              <h3 className="mt-7 text-[20px] font-medium tracking-[-0.01em]">{step.title}</h3>
-              <p className="mt-2 max-w-[24rem] text-[15px] leading-[25px] text-ink-2">{step.text}</p>
+              <h3 className="mt-7 text-[20px] font-medium tracking-[-0.01em]">{t(step.title)}</h3>
+              <p className="mt-2 max-w-[24rem] text-[15px] leading-[25px] text-ink-2">{t(step.text)}</p>
             </li>
           ))}
         </ol>

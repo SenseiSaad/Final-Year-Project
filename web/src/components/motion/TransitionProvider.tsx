@@ -21,7 +21,10 @@ import { useReducedMotion } from "./useReducedMotion";
 */
 
 type GoOptions = { replace?: boolean; origin?: { x: number; y: number }; mark?: boolean };
-type Transition = { go: (href: string, options?: GoOptions) => void };
+type Transition = {
+  go: (href: string, options?: GoOptions) => void;
+  wave: (origin: { x: number; y: number } | undefined, action: () => void) => void;
+};
 const TransitionContext = createContext<Transition | null>(null);
 
 export function useTransitionRouter() {
@@ -145,6 +148,60 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
     if (mode.current === "liquid") revealLiquid();
     else revealCurtain();
   }, [revealCurtain, revealLiquid]);
+
+  // A one-off wave for an in-place change (the language switch).
+  const wave = useCallback(
+    (origin: { x: number; y: number } | undefined, action: () => void) => {
+      if (reduced || busy.current || !liquidRoot.current) {
+        action();
+        return;
+      }
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const x = origin?.x ?? w / 2;
+      const y = origin?.y ?? h / 2;
+      const s = liquidState.current;
+      s.w = w;
+      s.h = h;
+      s.cx = x;
+      s.cy = y;
+      s.max = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 1.14;
+      s.r = s.max;
+      s.phase = 0;
+      s.closing = true;
+      liquidSvg.current?.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      gsap.set(liquidRoot.current, { visibility: "visible" });
+      drawLiquid();
+      busy.current = true;
+      gsap.to(s, {
+        r: 0,
+        phase: "+=2.4",
+        duration: 0.4,
+        ease: "power2.inOut",
+        onUpdate: drawLiquid,
+        onComplete: () => {
+          action();
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              s.closing = false;
+              gsap.to(s, {
+                r: s.max,
+                phase: "+=2.4",
+                duration: 0.7,
+                ease: "power3.inOut",
+                onUpdate: drawLiquid,
+                onComplete: () => {
+                  gsap.set(liquidRoot.current, { visibility: "hidden" });
+                  busy.current = false;
+                },
+              });
+            }),
+          );
+        },
+      });
+    },
+    [drawLiquid, reduced],
+  );
 
   // The route has changed underneath the transition: let it drain away
   useEffect(() => {
@@ -288,7 +345,7 @@ export function TransitionProvider({ children }: { children: ReactNode }) {
     [goSamePage, push, reduced, startCurtain, startLiquid],
   );
 
-  const value = useMemo(() => ({ go }), [go]);
+  const value = useMemo(() => ({ go, wave }), [go, wave]);
 
   return (
     <TransitionContext.Provider value={value}>

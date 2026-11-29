@@ -1,4 +1,8 @@
+"use client";
+
 import { KeyRound, User, Users } from "lucide-react";
+
+import { useLanguage } from "@/lib/i18n";
 
 import { SectionHead } from "./SectionHead";
 
@@ -24,6 +28,7 @@ const roles = [
 ];
 
 export function Roles() {
+  const { t } = useLanguage();
   return (
     <section id="roles" aria-labelledby="roles-title" className="py-28 md:py-36">
       <div className="container-page">
@@ -40,11 +45,11 @@ export function Roles() {
               className="group border-line bg-surface p-7 transition-colors duration-300 ease-soft hover:bg-raised sm:p-9 [&:not(:last-child)]:border-b md:[&:not(:last-child)]:border-b-0 md:[&:not(:last-child)]:border-r"
             >
               <role.icon className="size-5 text-ink" strokeWidth={1.5} />
-              <h3 className="mt-8 text-[20px] font-medium tracking-[-0.01em]">{role.title}</h3>
-              <p className="mt-3 text-[15px] leading-[25px] text-ink-2">{role.text}</p>
+              <h3 className="mt-8 text-[20px] font-medium tracking-[-0.01em]">{t(role.title)}</h3>
+              <p className="mt-3 text-[15px] leading-[25px] text-ink-2">{t(role.text)}</p>
               <ul className="tick-list mt-7 grid gap-2.5 border-t border-line pt-7 text-[14px] text-ink-2">
                 {role.points.map((p) => (
-                  <li key={p}>{p}</li>
+                  <li key={p}>{t(p)}</li>
                 ))}
               </ul>
             </article>

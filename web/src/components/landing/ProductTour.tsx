@@ -4,6 +4,8 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
+import { useLanguage } from "@/lib/i18n";
+
 import { AccessDemo } from "@/components/tour/AccessDemo";
 import { LedgerDemo } from "@/components/tour/LedgerDemo";
 import { RefuseDemo } from "@/components/tour/RefuseDemo";
@@ -21,6 +23,7 @@ const tabs = [
 ];
 
 export function ProductTour({ facts }: { facts: Facts }) {
+  const { t } = useLanguage();
   const [active, setActive] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -81,8 +84,8 @@ export function ProductTour({ facts }: { facts: Facts }) {
                 selected ? "bg-raised max-lg:ring-1 max-lg:ring-line-strong" : "hover:bg-raised/60",
               )}
             >
-              <span className={cn("block text-[15px] font-medium", selected ? "text-ink" : "text-ink-2")}>{tab.title}</span>
-              <span className="mt-0.5 block text-[13px] leading-[19px] text-ink-3">{tab.text}</span>
+              <span className={cn("block text-[15px] font-medium", selected ? "text-ink" : "text-ink-2")}>{t(tab.title)}</span>
+              <span className="mt-0.5 block text-[13px] leading-[19px] text-ink-3">{t(tab.text)}</span>
             </button>
           );
         })}
@@ -90,8 +93,8 @@ export function ProductTour({ facts }: { facts: Facts }) {
 
       <div className="min-h-[500px] min-w-0 overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
         <div className="flex h-12 items-center justify-between border-b border-line px-5">
-          <span className="text-[13px] font-medium">{tabs[active].title}</span>
-          <span className="font-mono text-[12px] text-ink-3">sample data</span>
+          <span className="text-[13px] font-medium">{t(tabs[active].title)}</span>
+          <span className="font-mono text-[12px] text-ink-3">{t("sample data")}</span>
         </div>
         <div ref={panel} role="tabpanel" id={`panel-${tabs[active].id}`} aria-labelledby={`tab-${tabs[active].id}`} tabIndex={0} className="p-5 sm:p-6">
           {active === 0 && <SearchDemo facts={facts} />}

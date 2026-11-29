@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonStyles } from "@/components/ui/Button";
+import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
 import { SectionHead } from "./SectionHead";
@@ -72,6 +73,7 @@ const views: { id: string; icon: LucideIcon; label: string; summary: string; lin
 ];
 
 export function WorkspaceSection() {
+  const { t } = useLanguage();
   const [active, setActive] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
@@ -107,10 +109,10 @@ export function WorkspaceSection() {
           />
           <div data-reveal className="mt-9 flex flex-wrap items-center gap-4">
             <TransitionLink href="/login" className={buttonStyles({ size: "lg" })}>
-              Open workspace
+              {t("Open workspace")}
               <ArrowRight className="size-4" strokeWidth={1.5} />
             </TransitionLink>
-            <span className="text-[14px] text-ink-3">Synthetic data only</span>
+            <span className="text-[14px] text-ink-3">{t("Synthetic data only")}</span>
           </div>
         </div>
 
@@ -143,7 +145,7 @@ export function WorkspaceSection() {
                 )}
               >
                 <item.icon className="size-4" strokeWidth={1.5} />
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
             <span
@@ -154,12 +156,12 @@ export function WorkspaceSection() {
           </div>
 
           <div ref={panel} role="tabpanel" id={`ws-panel-${view.id}`} aria-labelledby={`ws-tab-${view.id}`} tabIndex={0} className="min-h-[300px] pt-8">
-            <p className="max-w-[34rem] text-[18px] leading-[28px] text-ink">{view.summary}</p>
+            <p className="max-w-[34rem] text-[18px] leading-[28px] text-ink">{t(view.summary)}</p>
             <dl className="mt-8 divide-y divide-line border-y border-line">
               {view.lines.map((line) => (
                 <div key={line.tag} className="grid gap-1 py-4 sm:grid-cols-[150px_1fr] sm:gap-6">
-                  <dt className="font-mono text-[13px] text-ink-3">{line.tag}</dt>
-                  <dd className="text-[15px] leading-[24px] text-ink-2">{line.text}</dd>
+                  <dt className="font-mono text-[13px] text-ink-3">{t(line.tag)}</dt>
+                  <dd className="text-[15px] leading-[24px] text-ink-2">{t(line.text)}</dd>
                 </div>
               ))}
             </dl>

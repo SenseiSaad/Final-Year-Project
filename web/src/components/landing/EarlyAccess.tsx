@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
+import { useLanguage } from "@/lib/i18n";
 import { EARLY_ACCESS_EVENT } from "@/lib/early-access";
 
 const initial: RequestState = { status: "idle", errors: {}, values: {} };
@@ -25,6 +26,7 @@ const plans = [
 ];
 
 function Form({ onDone }: { onDone: () => void }) {
+  const { t } = useLanguage();
   const [state, action, pending] = useActionState(requestAccess, initial);
   const [plan, setPlan] = useState("pilot");
   const done = useRef<HTMLDivElement>(null);
@@ -42,10 +44,10 @@ function Form({ onDone }: { onDone: () => void }) {
         <span className="grid size-12 place-items-center rounded-full bg-ink text-on-ink">
           <Check className="size-5" strokeWidth={1.5} />
         </span>
-        <h3 className="mt-6 font-serif text-[28px] leading-tight">Request received</h3>
-        <p className="mt-2 max-w-[22rem] text-[15px] leading-[24px] text-ink-2">Thank you. We will reply to the email address you gave us.</p>
+        <h3 className="mt-6 font-serif text-[28px] leading-tight">{t("Request received")}</h3>
+        <p className="mt-2 max-w-[22rem] text-[15px] leading-[24px] text-ink-2">{t("Thank you. We will reply to the email address you gave us.")}</p>
         <Button className="mt-8" variant="secondary" onClick={onDone}>
-          Close
+          {t("Close")}
         </Button>
       </div>
     );
@@ -54,25 +56,25 @@ function Form({ onDone }: { onDone: () => void }) {
   return (
     <form action={action} noValidate className="grid gap-5">
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field htmlFor="ea-name" label="Full name" error={e.name}>
+        <Field htmlFor="ea-name" label={t("Full name")} error={e.name}>
           <Input id="ea-name" name="name" autoComplete="name" defaultValue={v.name} {...invalid("name")} />
         </Field>
-        <Field htmlFor="ea-email" label="Work email" error={e.email}>
+        <Field htmlFor="ea-email" label={t("Work email")} error={e.email}>
           <Input id="ea-email" name="email" type="email" autoComplete="email" defaultValue={v.email} {...invalid("email")} />
         </Field>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field htmlFor="ea-organisation" label="Organisation" error={e.organisation}>
+        <Field htmlFor="ea-organisation" label={t("Organisation")} error={e.organisation}>
           <Input id="ea-organisation" name="organisation" autoComplete="organization" defaultValue={v.organisation} {...invalid("organisation")} />
         </Field>
-        <Field htmlFor="ea-team" label="Team size" error={e.team_size}>
+        <Field htmlFor="ea-team" label={t("Team size")} error={e.team_size}>
           <Select id="ea-team" name="team_size" defaultValue={v.team_size ?? ""} {...invalid("team_size")}>
             <option value="" disabled>
-              Choose a size
+              {t("Choose a size")}
             </option>
             {teamSizes.map((s) => (
               <option key={s.value} value={s.value}>
-                {s.label}
+                {t(s.label)}
               </option>
             ))}
           </Select>
@@ -80,7 +82,7 @@ function Form({ onDone }: { onDone: () => void }) {
       </div>
 
       <fieldset>
-        <legend className="mb-2 text-[14px]">Interested in</legend>
+        <legend className="mb-2 text-[14px]">{t("Interested in")}</legend>
         <div className="grid grid-cols-2 gap-2">
           {plans.map((option) => (
             <label
@@ -91,18 +93,18 @@ function Form({ onDone }: { onDone: () => void }) {
               )}
             >
               <input type="radio" name="plan" value={option.value} checked={plan === option.value} onChange={() => setPlan(option.value)} className="sr-only" />
-              <span className="block text-[14px] font-medium">{option.label}</span>
-              <span className="block text-[12px] text-ink-3">{option.text}</span>
+              <span className="block text-[14px] font-medium">{t(option.label)}</span>
+              <span className="block text-[12px] text-ink-3">{t(option.text)}</span>
             </label>
           ))}
         </div>
         <p className="mt-2 text-[12px] leading-[18px] text-ink-3">
-          Early access is free. Choosing Team only tells us what to prepare for launch.
+          {t("Early access is free. Choosing Team only tells us what to prepare for launch.")}
         </p>
       </fieldset>
 
-      <Field htmlFor="ea-note" label="What would you use it for" hint="Optional">
-        <Textarea id="ea-note" name="note" rows={3} maxLength={1000} defaultValue={v.note} placeholder="The documents you want to search, or the problem you want to solve" />
+      <Field htmlFor="ea-note" label={t("What would you use it for")} hint={t("Optional")}>
+        <Textarea id="ea-note" name="note" rows={3} maxLength={1000} defaultValue={v.note} placeholder={t("The documents you want to search, or the problem you want to solve")} />
       </Field>
 
       {/* Hidden from people; most spam bots fill it in */}
@@ -113,24 +115,24 @@ function Form({ onDone }: { onDone: () => void }) {
 
       <div className="flex flex-col-reverse gap-4 pt-1 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[13px] text-ink-3">
-          By sending this you agree to our{" "}
+          {t("By sending this you agree to our")}{" "}
           <a href="/privacy" className="text-ink-2 underline underline-offset-[3px] hover:text-ink">
-            privacy policy
+            {t("privacy policy")}
           </a>
         </p>
         <Button type="submit" size="lg" loading={pending}>
-          {pending ? "Sending" : "Send request"}
+          {pending ? t("Sending") : t("Send request")}
         </Button>
       </div>
       {state.message && (
         <div role="alert" className="rounded-[10px] bg-danger-soft px-4 py-3 text-[14px] text-danger">
           <p>{state.message}</p>
           <p className="mt-1">
-            You can also email{" "}
+            {t("You can also email")}{" "}
             <a href="mailto:saad@saadops.site" className="underline underline-offset-[3px]">
               saad@saadops.site
             </a>{" "}
-            and we will add you to the list.
+            {t("and we will add you to the list.")}
           </p>
         </div>
       )}
@@ -140,6 +142,7 @@ function Form({ onDone }: { onDone: () => void }) {
 
 /* The early-access dialog. Any button on the site opens it with openEarlyAccess(). */
 export function EarlyAccessDialog() {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);
 
@@ -153,7 +156,7 @@ export function EarlyAccessDialog() {
   }, []);
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} label="Request early access" className="top-[6vh] mt-0 w-[min(620px,calc(100vw-24px))]">
+    <Modal open={open} onClose={() => setOpen(false)} label={t("Request early access")} className="top-[6vh] mt-0 w-[min(620px,calc(100vw-24px))]">
       <div className="relative max-h-[88dvh] overflow-y-auto rounded-[20px] border border-line-strong bg-surface p-6 shadow-window sm:p-8" data-lenis-prevent>
         <button
           type="button"
@@ -163,9 +166,9 @@ export function EarlyAccessDialog() {
         >
           <X className="size-[18px]" strokeWidth={1.5} />
         </button>
-        <h2 className="font-serif text-[32px] leading-[1.1] tracking-[-0.02em]">Request early access</h2>
+        <h2 className="font-serif text-[32px] leading-[1.1] tracking-[-0.02em]">{t("Request early access")}</h2>
         <p className="mt-3 max-w-[30rem] text-[15px] leading-[24px] text-ink-2">
-          Tell us about your team. We keep the request in the DocuTrust database, read it ourselves, and reply by email. No payment details are asked for.
+          {t("Tell us about your team. We keep the request in the DocuTrust database, read it ourselves, and reply by email. No payment details are asked for.")}
         </p>
         <div className="mt-7">
           <Form key={round} onDone={() => setOpen(false)} />

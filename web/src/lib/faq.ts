@@ -43,3 +43,46 @@ export const FAQ: { q: string; a: (f: Facts) => string }[] = [
       "It is built for that: each workspace is separate, people sign in with their own account, and every question and answer is limited to what their role may open. It is still a prototype, so keep to test documents until it has been reviewed for your organisation.",
   },
 ];
+
+export const FAQ_UR: { q: string; a: (f: Facts) => string }[] = [
+  {
+    q: "Mere sawalon ka jawab kaun se models dete hain?",
+    a: () =>
+      "Local workspace server par Ollama istemal karta hai, is liye kuch bhi cloud provider ko nahi jata. Gemini aur Hosted (koi bhi OpenAI-compatible service) cloud providers hain: aapka sawal aur retrieved passages unhein bheje jate hain. Jo provider server par configure nahi hai woh chup rehne ke bajaye bata deta hai, aur cloud model par switch karne se pehle workspace aap se confirmation maangta hai.",
+  },
+  {
+    q: "Agar documents mein jawab na ho to?",
+    a: () =>
+      "Aapko refusal milta hai ke koi permitted source match nahi hua. Model se guess nahi karwaya jata, aur koshish audit log mein record rehti hai.",
+  },
+  {
+    q: "Main kaun si files upload kar sakta hoon?",
+    a: (f) =>
+      `PDF, Word (.docx), Markdown aur plain text, har ek ${f.maxFileMb} MB tak. PDF mein text layer hona chahiye; scanned pages nahi parhe jate kyunke OCR shamil nahi hai.`,
+  },
+  {
+    q: "Upload ki gayi file kaun parh sakta hai?",
+    a: () =>
+      "Ya role-based policy (document ka department aur uske assigned managers) ya admin-defined scope jo specific roles, departments aur logon ke naam leta hai. Finance aur HR ek doosre ki files nahi dekhte jab tak admin explicitly grant na kare.",
+  },
+  {
+    q: "Audit log kitna trustworthy hai?",
+    a: () =>
+      "Har entry apne contents aur apne se pehle wali entry ka SHA-256 store karti hai, aur server poori chain demand par dobara compute kar sakta hai. Is se baad mein ki gayi edits pakri jati hain. Yeh database ke bahar store nahi hota, is liye poora database access rakhne wala shakhs ise dobara likh sakta hai.",
+  },
+  {
+    q: "Gemini on hone par machine se kya bahar jata hai?",
+    a: () =>
+      "Sirf sawal aur us sawal ke liye retrieved passages. Document index, baqi library aur audit log workspace machine par rehte hain. Gemini tab tak off hai jab tak administrator on na kare, aur active hone par workspace notice dikhata hai.",
+  },
+  {
+    q: "Kya main Urdu documents istemal kar sakta hoon?",
+    a: () =>
+      "Urdu text upload aur search ho sakta hai. Chhota local demo model Urdu mein sab se kamzor hai, is liye cited passages check karein; Gemini on ho to Urdu behtar handle karta hai.",
+  },
+  {
+    q: "Kya yeh asli company documents ke liye safe hai?",
+    a: () =>
+      "Yeh isi liye banaya gaya hai: har workspace alag hai, log apne account se sign in karte hain, aur har sawal aur jawab unke role ki permitted cheezon tak mehdood hai. Yeh abhi prototype hai, is liye apni organisation ke liye review hone tak test documents hi rakhein.",
+  },
+];

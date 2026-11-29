@@ -1,8 +1,13 @@
+"use client";
+
 import { Cloud, FileText, Filter, KeyRound, Link2, UserRoundCog } from "lucide-react";
+
+import { useLanguage } from "@/lib/i18n";
 
 import { SectionHead } from "./SectionHead";
 
 export function Security({ maxFileMb }: { maxFileMb: number }) {
+  const { lang, t } = useLanguage();
   const items = [
     {
       icon: Cloud,
@@ -52,8 +57,12 @@ export function Security({ maxFileMb }: { maxFileMb: number }) {
               <span className="grid size-10 place-items-center rounded-[10px] border border-line-strong text-ink">
                 <item.icon className="size-[18px]" strokeWidth={1.5} />
               </span>
-              <h3 className="mt-5 text-[17px] font-medium tracking-[-0.005em]">{item.title}</h3>
-              <p className="mt-2 text-[14px] leading-[23px] text-ink-2">{item.text}</p>
+              <h3 className="mt-5 text-[17px] font-medium tracking-[-0.005em]">{t(item.title)}</h3>
+              <p className="mt-2 text-[14px] leading-[23px] text-ink-2">
+                {item.title === "Supported files" && lang === "ur"
+                  ? `Text layer wali PDF, Word (.docx), Markdown aur plain text, har ek ${maxFileMb} MB tak. Scanned PDFs ke liye pehle OCR zaroori hai.`
+                  : t(item.text)}
+              </p>
             </li>
           ))}
         </ul>

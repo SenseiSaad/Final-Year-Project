@@ -4,7 +4,8 @@ import { CircleHelp, FileText, Gauge, Scale, ShieldCheck } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useTransitionRouter } from "@/components/motion/TransitionProvider";
-import { FAQ } from "@/lib/faq";
+import { useLanguage } from "@/lib/i18n";
+import { FAQ, FAQ_UR } from "@/lib/faq";
 
 import { CommandPalette, type PaletteItem } from "./CommandPalette";
 
@@ -20,6 +21,7 @@ export function useSiteSearch() {
 export function SiteSearchProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const { go } = useTransitionRouter();
+  const { lang, t } = useLanguage();
 
   const openSearch = useCallback(() => setOpen(true), []);
 
@@ -37,12 +39,13 @@ export function SiteSearchProvider({ children }: { children: ReactNode }) {
 
   const items = useMemo<PaletteItem[]>(() => {
     // The menu already exposes the landing sections, so search leads with the pages and deeper content.
+    const faq = lang === "ur" ? FAQ_UR : FAQ;
     return [
-      { id: "privacy", label: "Privacy policy", icon: FileText, keywords: "data cookies personal gdpr", perform: () => go("/privacy") },
-      { id: "terms", label: "Terms of service", icon: Scale, keywords: "tos legal agreement", perform: () => go("/terms") },
-      { id: "security", label: "Data security", icon: ShieldCheck, keywords: "security encryption breach data protection", perform: () => go("/privacy#security") },
-      { id: "roles", label: "Roles and access", icon: Gauge, keywords: "employee manager administrator department permissions", perform: () => go("/#roles") },
-      ...FAQ.map((entry, i) => ({
+      { id: "privacy", label: t("Privacy policy"), icon: FileText, keywords: "data cookies personal gdpr", perform: () => go("/privacy") },
+      { id: "terms", label: t("Terms of service"), icon: Scale, keywords: "tos legal agreement", perform: () => go("/terms") },
+      { id: "security", label: t("Data security"), icon: ShieldCheck, keywords: "security encryption breach data protection", perform: () => go("/privacy#security") },
+      { id: "roles", label: t("Roles and access"), icon: Gauge, keywords: "employee manager administrator department permissions", perform: () => go("/#roles") },
+      ...faq.map((entry, i) => ({
         id: `faq-${i}`,
         label: entry.q,
         icon: CircleHelp,
@@ -52,14 +55,14 @@ export function SiteSearchProvider({ children }: { children: ReactNode }) {
         },
       })),
     ].filter((item, index, all) => all.findIndex((other) => other.label === item.label) === index);
-  }, [go]);
+  }, [go, lang, t]);
 
   const value = useMemo(() => ({ openSearch }), [openSearch]);
 
   return (
     <SearchContext.Provider value={value}>
       {children}
-      <CommandPalette open={open} onClose={() => setOpen(false)} items={items} placeholder="Search pages and questions" />
+      <CommandPalette open={open} onClose={() => setOpen(false)} items={items} placeholder={t("Search pages and questions")} />
     </SearchContext.Provider>
   );
 }

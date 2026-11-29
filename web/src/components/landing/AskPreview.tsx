@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { Mark } from "@/components/site/Logo";
 import { cn } from "@/lib/cn";
+import { useLanguage } from "@/lib/i18n";
 import { askSamples } from "@/lib/samples";
 
 
@@ -20,6 +21,7 @@ function tokenize(answer: (string | { cite: string })[]) {
 const fileOf = (ref: string) => ref.split(" | ")[0];
 
 export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
+  const { t } = useLanguage();
   const reduce = useReducedMotion();
   const [sampleIndex, setSampleIndex] = useState(0);
   const [typed, setTyped] = useState(0);
@@ -79,7 +81,7 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
   return (
     <div className="overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
       <div className="flex h-12 items-center justify-between border-b border-line px-5">
-        <span className="text-[13px] font-medium">Ask</span>
+        <span className="text-[13px] font-medium">{t("Ask")}</span>
         <span className="flex items-center gap-2 font-mono text-[12px] text-ink-3">
           <span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />
           Local model · sample workspace
@@ -103,7 +105,7 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
           <div className="flex gap-3">
             <Mark className="size-7" />
             <div className="min-w-0 flex-1 pt-0.5">
-              {phase === "thinking" && <p className="font-mono text-[12px] leading-[24px] text-ink-3">Searching documents you can open</p>}
+              {phase === "thinking" && <p className="font-mono text-[12px] leading-[24px] text-ink-3">{t("Searching documents you can open")}</p>}
               {(phase === "streaming" || phase === "done") && (
                 <p className="text-[15px] leading-[27px] text-ink-2">
                   {visible}
@@ -128,7 +130,7 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
         </div>
 
         <aside className="flex max-h-[20rem] flex-col border-t border-line bg-deep/60 p-5 md:max-h-[18.75rem] md:border-l md:border-t-0" aria-label="Sources">
-          <p className="shrink-0 text-[13px] font-medium">Sources</p>
+          <p className="shrink-0 text-[13px] font-medium">{t("Sources")}</p>
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong [&::-webkit-scrollbar-track]:bg-transparent">
             {phase === "done" ? (
               <ul className="grid grid-cols-1 gap-3">
@@ -138,7 +140,7 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
                     <li key={name} className={cn("animate-[rise-in_340ms_var(--ease-soft)_both] border-l-2 pl-3 transition-colors duration-300", active === name ? "border-ink" : "border-line")}>
                       <p className="font-mono text-[12px] leading-[18px] text-ink">{name}</p>
                       <p className="mt-1 text-[13px] leading-[20px] text-ink-3">{sample.files[name]}</p>
-                      <p className="mt-2 text-[12px] text-ink-3">Used in the answer</p>
+                      <p className="mt-2 text-[12px] text-ink-3">{t("Used in the answer")}</p>
                       {passages.map((p) => (
                         <p key={p.ref} className="mt-1 text-[13px] leading-[20px] text-ink-2">
                           <span className="font-mono text-[11px] text-ink-3">p. {p.ref.split(" | ")[1]} </span>
@@ -152,7 +154,7 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
                 })}
               </ul>
             ) : (
-              <p className="text-[13px] leading-[21px] text-ink-3">Once the answer finishes, each file it used is listed here with what it contains and the passage taken from it.</p>
+              <p className="text-[13px] leading-[21px] text-ink-3">{t("Once the answer finishes, each file it used is listed here with what it contains and the passage taken from it.")}</p>
             )}
           </div>
         </aside>
@@ -175,7 +177,7 @@ export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
             </button>
           ))}
         </div>
-        <span className="hidden flex-1 truncate text-[13px] text-ink-3 sm:block">Ask in English or Roman Urdu</span>
+        <span className="hidden flex-1 truncate text-[13px] text-ink-3 sm:block">{t("Ask in English or Roman Urdu")}</span>
         <span className="kbd ml-auto" aria-hidden="true">
           <CornerDownLeft className="size-3.5" strokeWidth={1.5} />
         </span>
