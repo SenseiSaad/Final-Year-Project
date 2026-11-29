@@ -1,13 +1,14 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { useTransitionRouter } from "@/components/motion/TransitionProvider";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
-import { acceptInvite, changePassword, forgotPassword, login, resetPassword, signup } from "@/lib/auth";
-import { errorMessage } from "@/lib/workspace-api";
+import { Segmented } from "@/components/ui/Segmented";
+import { type SessionInfo, acceptInvite, changePassword, forgotPassword, login, resetPassword, signup } from "@/lib/auth";
+import { apiRequest, errorMessage } from "@/lib/workspace-api";
 
 import { AuthLink, AuthShell } from "./AuthShell";
 
@@ -32,6 +33,23 @@ function useAction(run: () => Promise<unknown>, done: () => void) {
   return { busy, error, submit };
 }
 
+/* Someone who already has a session has no use for the sign-in or sign-up page */
+function useRedirectIfSignedIn() {
+  const { go } = useTransitionRouter();
+  useEffect(() => {
+    let live = true;
+    apiRequest<SessionInfo>("/auth/me/", { method: "GET" })
+      .then((session) => {
+        if (live) go(session.user.must_change_password ? "/change-password" : "/workspace", { replace: true });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 function Form({ onSubmit, error, children, busy, label }: { onSubmit: (e: FormEvent) => void; error?: string; children: ReactNode; busy: boolean; label: string }) {
   return (
     <form onSubmit={onSubmit} className="grid gap-5" noValidate>
@@ -43,6 +61,7 @@ function Form({ onSubmit, error, children, busy, label }: { onSubmit: (e: FormEv
 }
 
 export function LoginForm() {
+  useRedirectIfSignedIn();
   const { go } = useTransitionRouter();
   const id = useId();
   const [email, setEmail] = useState("");
@@ -71,27 +90,56 @@ export function LoginForm() {
 }
 
 export function SignupForm() {
+  useRedirectIfSignedIn();
   const { go } = useTransitionRouter();
   const id = useId();
-  const [v, setV] = useState({ display_name: "", workspace_name: "", email: "", password: "" });
+  const [kind, setKind] = useState(0);
+  const org = kind === 1;
+  const [v, setV] = useState({ display_name: "", workspace_name: "", designation: "", email: "", expected_size: "", website: "", password: "" });
   const set = (key: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [key]: e.target.value });
-  const { busy, error, submit } = useAction(() => signup(v), () => go("/workspace", { replace: true, mark: true }));
+  const { busy, error, submit } = useAction(
+    () =>
+      signup(
+        org
+          ? { ...v, account_type: "organization" }
+          : { account_type: "solo", display_name: v.display_name, email: v.email, password: v.password, workspace_name: "" },
+      ),
+    () => go("/workspace", { replace: true, mark: true }),
+  );
   return (
     <AuthShell
-      title="Create your workspace"
-      intro="You become its Owner. People join later by invitation."
+      title={org ? "Set up your organization" : "Create your workspace"}
+      intro={org ? "You become its Owner and invite the rest of the team later." : "A private workspace for your own documents. You can invite people later."}
       footer={<>Already have an account? <AuthLink href="/login">Sign in</AuthLink></>}
     >
-      <Form onSubmit={submit} error={error} busy={busy} label="Create workspace">
+      <Segmented label="Account type" options={["Solo", "Organization"]} value={kind} onChange={setKind} className="mb-6" />
+      <Form onSubmit={submit} error={error} busy={busy} label={org ? "Create organization" : "Create workspace"}>
+        {org && (
+          <Field htmlFor={`${id}-ws`} label="Organization name">
+            <Input id={`${id}-ws`} autoComplete="organization" required value={v.workspace_name} onChange={set("workspace_name")} />
+          </Field>
+        )}
         <Field htmlFor={`${id}-name`} label="Your name">
           <Input id={`${id}-name`} autoComplete="name" required value={v.display_name} onChange={set("display_name")} />
         </Field>
-        <Field htmlFor={`${id}-ws`} label="Workspace name" hint="Optional">
-          <Input id={`${id}-ws`} value={v.workspace_name} onChange={set("workspace_name")} />
-        </Field>
-        <Field htmlFor={`${id}-email`} label="Email">
+        {org && (
+          <Field htmlFor={`${id}-role`} label="Your role" hint="For example Founder or Head of Operations">
+            <Input id={`${id}-role`} autoComplete="organization-title" required value={v.designation} onChange={set("designation")} />
+          </Field>
+        )}
+        <Field htmlFor={`${id}-email`} label={org ? "Work email" : "Email"}>
           <Input id={`${id}-email`} type="email" autoComplete="username" required value={v.email} onChange={set("email")} />
         </Field>
+        {org && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field htmlFor={`${id}-size`} label="Number of users" hint="Optional">
+              <Input id={`${id}-size`} inputMode="numeric" value={v.expected_size} onChange={set("expected_size")} />
+            </Field>
+            <Field htmlFor={`${id}-site`} label="Company website" hint="Optional">
+              <Input id={`${id}-site`} type="text" inputMode="url" autoComplete="url" placeholder="example.com" value={v.website} onChange={set("website")} />
+            </Field>
+          </div>
+        )}
         <Field htmlFor={`${id}-pw`} label="Password" hint={RULE}>
           <Input id={`${id}-pw`} type="password" autoComplete="new-password" required value={v.password} onChange={set("password")} />
         </Field>

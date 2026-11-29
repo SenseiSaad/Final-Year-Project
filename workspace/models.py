@@ -19,6 +19,10 @@ class Workspace(models.Model):
     name = models.CharField(max_length=120)
     # A protected workspace cannot be deleted, and its Owner cannot be demoted, through the API.
     is_protected = models.BooleanField(default=False)
+    # How the account was opened: one person on their own, or a company with a team
+    kind = models.CharField(max_length=12, choices=[("solo", "Solo"), ("organization", "Organization")], default="organization")
+    website = models.URLField(blank=True)
+    expected_size = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

@@ -78,15 +78,17 @@ export function Nav() {
         scrolled || menu ? "border-line bg-bg/90 backdrop-blur-md" : "border-transparent bg-transparent",
       )}
     >
-      <div className="container-page flex h-16 items-center gap-6">
-        <Logo />
-        <nav aria-label="Main" className="ml-4 hidden items-center gap-0.5 xl:flex">
+      <div className="container-page grid h-16 grid-cols-[auto_1fr] items-center gap-4 xl:grid-cols-[1fr_auto_1fr]">
+        <div className="justify-self-start">
+          <Logo />
+        </div>
+        <nav aria-label="Main" className="hidden items-center justify-center gap-0.5 xl:flex">
           {links.map((link) => (
             <TransitionLink
               key={link.id}
               href={link.href}
               aria-current={active === link.id ? "location" : undefined}
-              className="group relative rounded-[8px] px-3 py-2 text-[14px] text-ink-2 transition-colors duration-150 hover:text-ink aria-[current=location]:text-ink"
+              className="group relative whitespace-nowrap rounded-[8px] px-3 py-2 text-[14px] text-ink-2 transition-colors duration-150 hover:text-ink aria-[current=location]:text-ink"
             >
               {t(link.label)}
               <span className="absolute inset-x-3 bottom-1 h-px origin-left scale-x-0 bg-ink transition-transform duration-300 ease-soft group-aria-[current=location]:scale-x-100" />
@@ -94,37 +96,39 @@ export function Nav() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={openSearch}
-            aria-label={t("Search")}
-            className="inline-flex h-10 items-center gap-3 rounded-[10px] border border-line-strong px-3 text-[14px] text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink max-sm:w-10 max-sm:justify-center max-sm:px-0 sm:min-w-44"
-          >
-            <Search className="size-4 shrink-0" strokeWidth={1.5} />
-            <span className="hidden flex-1 text-left sm:block">{t("Search")}</span>
-            <span className="kbd hidden sm:inline-flex" aria-hidden="true">
-              {mac ? "⌘K" : "Ctrl K"}
-            </span>
-          </button>
-          <LanguageToggle />
-          <ThemeToggle />
-          <TransitionLink href="/login" className="hidden h-10 items-center rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:text-ink md:inline-flex">
-            {t("Sign in")}
-          </TransitionLink>
-          <Button className="max-md:hidden" onClick={openEarlyAccess}>
-            {t("Request early access")}
-          </Button>
-          <button
-            type="button"
-            aria-expanded={menu}
-            aria-controls="mobile-nav"
-            aria-label={menu ? "Close menu" : "Open menu"}
-            onClick={() => setMenu((v) => !v)}
-            className="grid size-10 place-items-center rounded-[10px] text-ink-2 transition-colors hover:bg-hover xl:hidden"
-          >
-            {menu ? <X className="size-[18px]" strokeWidth={1.5} /> : <Menu className="size-[18px]" strokeWidth={1.5} />}
-          </button>
+        <div className="flex items-center justify-self-end">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={openSearch}
+              aria-label={`${t("Search")} (${mac ? "⌘K" : "Ctrl K"})`}
+              title={`${t("Search")} (${mac ? "⌘K" : "Ctrl K"})`}
+              className="grid size-10 place-items-center rounded-[10px] text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
+            >
+              <Search className="size-[18px]" strokeWidth={1.5} />
+            </button>
+            <LanguageToggle />
+            <ThemeToggle />
+          </div>
+          <span aria-hidden="true" className="mx-3 hidden h-5 w-px bg-line-strong md:block" />
+          <div className="flex items-center gap-2">
+            <TransitionLink href="/login" className="hidden h-10 items-center whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:bg-hover hover:text-ink md:inline-flex">
+              {t("Sign in")}
+            </TransitionLink>
+            <Button className="whitespace-nowrap max-lg:hidden" onClick={openEarlyAccess}>
+              {t("Request early access")}
+            </Button>
+            <button
+              type="button"
+              aria-expanded={menu}
+              aria-controls="mobile-nav"
+              aria-label={menu ? "Close menu" : "Open menu"}
+              onClick={() => setMenu((v) => !v)}
+              className="grid size-10 place-items-center rounded-[10px] text-ink-2 transition-colors hover:bg-hover xl:hidden"
+            >
+              {menu ? <X className="size-[18px]" strokeWidth={1.5} /> : <Menu className="size-[18px]" strokeWidth={1.5} />}
+            </button>
+          </div>
         </div>
       </div>
 

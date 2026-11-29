@@ -4,7 +4,7 @@ Written for future AI sessions. Code checks permissions, never role names. The o
 
 ## Model
 - `Workspace` > `Membership(user, workspace, role, department, status)`. One user has one membership. A solo user is a workspace with one Owner.
-- Sign-up always creates a NEW workspace with the signer as Owner. Nobody self-joins.
+- Sign-up always creates a NEW workspace with the signer as Owner. Nobody self-joins. `account_type` is `solo` (name, email, password) or `organization` (adds required organization name and role, optional `website` and `expected_size`); stored on `Workspace.kind/website/expected_size` and the owner's `Membership.designation`.
 - Join only by invite (`Invite`, single use, hashed, 72 h, fixed role) or an admin-created account (temporary password, `User.must_change_password`).
 - Every workspace row has `workspace`; `views.ws(Model)` and `policies.document_queryset(actor)` filter by it FIRST, then `AccessScope` applies.
 - Audit: one SHA-256 chain per workspace (`AuditEvent.workspace`); `workspace_id=None` is the platform chain.

@@ -1,6 +1,6 @@
 # DocuTrust AI
 
-Private document Q&A for small teams: cited answers from your own files, role-scoped access, and a verifiable activity ledger. Final Year Project.
+Private document Q&A for small teams: cited answers from your own files, role-scoped access, and a verifiable activity ledger.
 
 ## What runs where
 

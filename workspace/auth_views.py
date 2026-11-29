@@ -10,6 +10,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from django.core import validators
 from django.core.validators import validate_email
 from django.db import transaction
 from django.http import JsonResponse
@@ -61,7 +62,7 @@ def session_json(user):
             "department": {"id": m.department_id, "name": m.department.name} if m.department else None,
             "must_change_password": user.must_change_password,
         },
-        "workspace": {"id": m.workspace_id, "name": m.workspace.name, "protected": m.workspace.is_protected},
+        "workspace": {"id": m.workspace_id, "name": m.workspace.name, "protected": m.workspace.is_protected, "kind": m.workspace.kind},
     }
 
 
@@ -84,12 +85,55 @@ def _audit_fail(user, kind, email):
     append_audit(Actor(m) if m else None, kind, "auth", "", {"email_hash": digest}, workspace_id=m.workspace_id if m else None)
 
 
+def clean_website(value):
+    """Optional company website. A bare domain gets https://; anything that is not a plain web address is refused."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str):
+        raise ApiError("Company website must be text.")
+    value = value.strip()
+    if not value:
+        return ""
+    if "://" not in value:
+        value = "https://" + value
+    if len(value) > 200:
+        raise ApiError("Company website is too long.")
+    try:
+        validators.URLValidator(schemes=["http", "https"])(value)
+    except ValidationError:
+        raise ApiError("Enter a valid company website, such as example.com.")
+    return value
+
+
+def clean_size(value):
+    """Optional head count, a whole number of people."""
+    if value in (None, ""):
+        return None
+    try:
+        size = int(str(value).strip())
+    except ValueError:
+        raise ApiError("Number of users must be a whole number.")
+    if not 1 <= size <= 1_000_000:
+        raise ApiError("Number of users must be between 1 and 1,000,000.")
+    return size
+
+
 @api("POST", public=True)
 def signup(request, actor):
     payload = body(request)
     email = clean_email(payload)
     name = text_field(payload, "display_name", "Your name", max_length=120)
-    workspace_name = text_field(payload, "workspace_name", "Workspace name", max_length=120, required=False) or f"{name}'s workspace"
+    kind = payload.get("account_type", "solo")
+    if kind not in ("solo", "organization"):
+        raise ApiError("Choose solo or organization.")
+    website, expected_size, designation = "", None, ""
+    if kind == "organization":
+        workspace_name = text_field(payload, "workspace_name", "Organization name", max_length=120)
+        designation = text_field(payload, "designation", "Your role", max_length=120)
+        website = clean_website(payload.get("website"))
+        expected_size = clean_size(payload.get("expected_size"))
+    else:
+        workspace_name = text_field(payload, "workspace_name", "Workspace name", max_length=120, required=False) or f"{name}'s workspace"
     password = clean_password(payload)
     if authn.throttled("signup", authn.client_ip(request)):
         raise ApiError("Too many attempts. Try again later.", 429)
@@ -98,8 +142,8 @@ def signup(request, actor):
         raise ApiError("That email cannot be used. Try signing in instead.", 409)
     with transaction.atomic():
         user = User.objects.create_user(username=email, email=email, password=password)
-        workspace, owner = create_workspace(workspace_name, user, name)
-        append_audit(Actor(owner), "auth.signup", "user", owner.pk, {"email": email})
+        workspace, owner = create_workspace(workspace_name, user, name, kind=kind, website=website, expected_size=expected_size, designation=designation)
+        append_audit(Actor(owner), "auth.signup", "user", owner.pk, {"email": email, "kind": kind})
     user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").get(pk=user.pk)
     return session_response(user, 201)
 

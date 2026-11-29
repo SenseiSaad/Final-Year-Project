@@ -29,13 +29,14 @@ def unique_username(workspace, base):
 
 
 @transaction.atomic
-def create_workspace(name, owner_user, owner_name, protected=False):
+def create_workspace(name, owner_user, owner_name, protected=False, *, kind="organization", website="", expected_size=None, designation=""):
     """A new workspace with its roles, a General room and the signer as its single Owner."""
-    workspace = Workspace.objects.create(name=name.strip()[:120], is_protected=protected)
+    workspace = Workspace.objects.create(name=name.strip()[:120], is_protected=protected, kind=kind, website=website, expected_size=expected_size)
     roles = ensure_system_roles(workspace)
     owner = Membership.objects.create(
         workspace=workspace, user=owner_user, role=roles[OWNER],
         display_name=owner_name.strip()[:120] or owner_user.email, email=owner_user.email,
+        designation=designation.strip()[:120],
         username=unique_username(workspace, owner_user.email.split("@")[0]),
     )
     TeamRoom.objects.create(
@@ -44,7 +45,7 @@ def create_workspace(name, owner_user, owner_name, protected=False):
     )
     from .policies import Actor
 
-    append_audit(Actor(owner), "workspace.create", "workspace", workspace.pk, {"name": workspace.name})
+    append_audit(Actor(owner), "workspace.create", "workspace", workspace.pk, {"name": workspace.name, "kind": kind})
     return workspace, owner
 
 

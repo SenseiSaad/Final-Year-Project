@@ -133,6 +133,21 @@ class Command(BaseCommand):
         owner, s = self.signup(run, "owner_a@example.com", "Owner A", "A")
         ck("sign-up creates a workspace and signs the owner in", s == 201 and run.call(owner, "get", "auth/me/")[1]["user"]["role"]["code"] == "owner")
         ck("second sign-up with the same email is refused", self.signup(run, "owner_a@example.com", "Dup", "A2")[1] == 409)
+        _, solo = run.call(owner, "get", "auth/me/")
+        ck("a solo sign-up is a solo workspace", solo["workspace"]["kind"] == "solo")
+        org = {"email": TAG + "org_a@example.com", "password": PW, "display_name": "Org A", "account_type": "organization",
+               "workspace_name": TAG + "OrgCo", "designation": "Head of Operations", "website": "orgco.example.com", "expected_size": "25"}
+        oc = Client()
+        st, data = run.call(oc, "post", "auth/signup/", org)
+        ck("organization sign-up stores company, role, website and size", st == 201 and data["workspace"]["kind"] == "organization")
+        from workspace.models import Membership as _M, Workspace as _W
+        w = _W.objects.get(name=TAG + "OrgCo")
+        ck("organization details are saved", w.website == "https://orgco.example.com" and w.expected_size == 25 and _M.objects.get(workspace=w).designation == "Head of Operations")
+        for label, change in [("a role", {"designation": ""}), ("an organization name", {"workspace_name": ""}), ("a valid website", {"website": "not a site"}), ("a sensible size", {"expected_size": "-3"}), ("a whole-number size", {"expected_size": "many"})]:
+            st, _ = run.call(Client(), "post", "auth/signup/", {**org, "email": TAG + "org_bad@example.com", **change})
+            ck(f"organization sign-up needs {label}", st == 400)
+        st, _ = run.call(Client(), "post", "auth/signup/", {**org, "email": TAG + "org_opt@example.com", "workspace_name": TAG + "OrgOpt", "website": "", "expected_size": ""})
+        ck("website and size are optional", st == 201)
         ck("unauthenticated request gets 401", run.call(Client(), "get", "documents/")[0] == 401)
         ck("signed-in POST without the CSRF header is refused", owner.post(API + "departments/", json.dumps({"name": "x"}), content_type="application/json").status_code == 401)
 

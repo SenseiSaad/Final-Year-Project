@@ -29,7 +29,7 @@ INSTALLED_APPS = [
 ]
 
 # Custom user model chosen before the first migration so role/department
-# fields from the FYP schema are carried forward without later rework.
+# fields from the earlier schema are carried forward without later rework.
 AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [

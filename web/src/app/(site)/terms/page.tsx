@@ -105,10 +105,9 @@ export default function TermsPage() {
 
       <h2 id="ours">9. Our rights</h2>
       <p>
-        The DocuTrust name and logo belong to the project team, subject to the intellectual-property policy described
-        below. Ownership of the source code, and the rights to reuse or redistribute it, follow the licence in the
-        project&apos;s repository, if one is published, and the intellectual-property policy of the university to
-        which the project is submitted. Nothing in these terms transfers those rights to you.
+        The DocuTrust name and logo belong to the DocuTrust team. Ownership of the source code, and the rights to reuse
+        or redistribute it, follow the licence in the project&apos;s repository, if one is published. Nothing in these
+        terms transfers those rights to you.
       </p>
       <p>
         If you send us suggestions or feedback, we may use them to improve DocuTrust without any obligation to you.
