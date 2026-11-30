@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/cn";
 
+import { RoleBadge } from "../RoleBadge";
+import type { MentionOption } from "./mentions";
+
 /*
   Message box pinned to the bottom of a pane. Enter sends, Shift+Enter adds a line.
   `onSend` may return a promise; the draft is cleared unless it resolves to false.
@@ -21,6 +24,7 @@ export function Composer({
   busy = false,
   maxLength = 4000,
   onSend,
+  mentions,
   className,
 }: {
   id: string;
@@ -31,10 +35,39 @@ export function Composer({
   busy?: boolean;
   maxLength?: number;
   onSend: (text: string) => boolean | void | Promise<boolean | void>;
+  /** People (and the assistant) that typing @ offers */
+  mentions?: MentionOption[];
   className?: string;
 }) {
   const [value, setValue] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+
+  // The @word being typed right before the caret, and who it could mean
+  const typing = /(^|\s)@([\w.-]*)$/.exec(value.slice(0, caret));
+  const query = typing ? typing[2].toLowerCase() : null;
+  const options =
+    mentions && query !== null && !dismissed
+      ? mentions.filter((m) => m.handle.toLowerCase().startsWith(query) || m.label.toLowerCase().split(" ").some((w) => w.startsWith(query))).slice(0, 6)
+      : [];
+  const open = options.length > 0;
+  const current = Math.min(active, options.length - 1);
+
+  function pick(option: MentionOption) {
+    if (!typing) return;
+    const start = caret - typing[2].length - 1;
+    const next = `${value.slice(0, start)}@${option.handle} ${value.slice(caret)}`;
+    const position = start + option.handle.length + 2;
+    setValue(next);
+    setDismissed(false);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(position, position);
+      setCaret(position);
+    });
+  }
 
   function resize(el: HTMLTextAreaElement) {
     el.style.height = "auto";
@@ -59,7 +92,35 @@ export function Composer({
       }}
       className={className}
     >
-      <div className="flex items-end gap-1.5 rounded-[16px] border border-line-strong p-1.5 transition-colors duration-150 focus-within:border-ink hover:border-ink-3 focus-within:hover:border-ink">
+      <div className="relative flex items-end gap-1.5 rounded-[16px] border border-line-strong p-1.5 transition-colors duration-150 focus-within:border-ink hover:border-ink-3 focus-within:hover:border-ink">
+        {open && (
+          <ul
+            id={`${id}-mentions`}
+            role="listbox"
+            aria-label="Mention"
+            className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 overflow-y-auto rounded-[12px] border border-line-strong bg-surface p-1 shadow-[var(--shadow-window)]"
+          >
+            {options.map((option, index) => (
+              <li
+                key={option.handle}
+                id={`${id}-mention-${index}`}
+                role="option"
+                aria-selected={index === current}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pick(option);
+                }}
+                onMouseEnter={() => setActive(index)}
+                className={cn("flex cursor-pointer items-center gap-2 rounded-[8px] px-2.5 py-2 text-[14px]", index === current && "bg-hover")}
+              >
+                <span className="truncate font-medium">{option.label}</span>
+                <span className="truncate font-mono text-[12px] text-ink-3">@{option.handle}</span>
+                {option.hint && <span className="hidden truncate text-[12px] text-ink-3 sm:inline">{option.hint}</span>}
+                <RoleBadge role={option.role} className="ml-auto" />
+              </li>
+            ))}
+          </ul>
+        )}
         <label htmlFor={id} className="sr-only">
           {label}
         </label>
@@ -72,11 +133,37 @@ export function Composer({
           readOnly={busy}
           aria-busy={busy}
           placeholder={placeholder}
+          role={mentions ? "combobox" : undefined}
+          aria-expanded={mentions ? open : undefined}
+          aria-controls={open ? `${id}-mentions` : undefined}
+          aria-activedescendant={open ? `${id}-mention-${current}` : undefined}
+          aria-autocomplete={mentions ? "list" : undefined}
           onChange={(event) => {
             setValue(event.target.value);
+            setCaret(event.target.selectionStart);
+            setActive(0);
+            setDismissed(false);
             resize(event.target);
           }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={(event) => {
+            if (open) {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                setActive((current + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+                return;
+              }
+              if ((event.key === "Enter" && !event.nativeEvent.isComposing) || event.key === "Tab") {
+                event.preventDefault();
+                pick(options[current]);
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setDismissed(true);
+                return;
+              }
+            }
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void submit();

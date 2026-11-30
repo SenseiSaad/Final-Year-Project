@@ -41,7 +41,9 @@ export function ModelPicker({ models, value, onChange }: { models: ModelCatalog;
 
   const note = !current.available
     ? current.note
-    : current.external
+    : current.id === "auto"
+      ? current.note
+      : current.external
       ? `Your question and the passages found in permitted documents are sent to ${current.label}.`
       : "Runs on the workspace server. Nothing is sent to a cloud provider.";
 
@@ -56,6 +58,7 @@ export function ModelPicker({ models, value, onChange }: { models: ModelCatalog;
             </option>
           ))}
         </CompactSelect>
+        {current.id !== "auto" && (
         <CompactSelect
           id="model-select"
           label="Model"
@@ -71,6 +74,7 @@ export function ModelPicker({ models, value, onChange }: { models: ModelCatalog;
             </option>
           ))}
         </CompactSelect>
+        )}
       </div>
       <p className="min-w-0 flex-1 basis-60 text-[12px] leading-[16px] text-ink-3">{note}</p>
 

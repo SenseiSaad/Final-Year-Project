@@ -1,13 +1,42 @@
 """Append-only audit trail helpers."""
 
+import re
+from contextvars import ContextVar
+
 from django.db.models import Count, Max
 
 from .models import GENESIS_HASH, AuditEvent, audit_digest
 
 
+# Where the current request came from: set by the API layer, so every event written during a request says where it happened
+ORIGIN = ContextVar("audit_origin", default=None)
+
+_BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iPadOS"), ("Windows", "Windows"), ("Mac OS X", "macOS"), ("Linux", "Linux"))
+
+
+def describe_device(user_agent):
+    """A short label such as "Chrome on Windows" from a User-Agent header. Unknown clients are named plainly."""
+    agent = user_agent or ""
+    browser = next((name for mark, name in _BROWSERS if mark in agent), "")
+    system = next((name for mark, name in _SYSTEMS if mark in agent), "")
+    if browser and system:
+        return f"{browser} on {system}"
+    if browser or system:
+        return browser or system
+    clean = re.sub(r"[^\w ./-]", "", agent)[:40]
+    return clean or "Unknown device"
+
+
 def append_audit(actor, event_type, object_type="", object_id="", details=None, workspace_id=None):
     """Record one event in the actor's workspace chain. ``actor`` may be None for platform events."""
     persona = actor.persona if actor else None
+    details = dict(details or {})
+    origin = ORIGIN.get()
+    if origin:
+        # The address and device are part of the hashed details, so editing them later breaks the chain like any other edit
+        details.setdefault("ip", origin[0])
+        details.setdefault("device", origin[1])
     return AuditEvent.objects.create(
         workspace_id=persona.workspace_id if persona else workspace_id,
         actor=persona,
@@ -17,7 +46,7 @@ def append_audit(actor, event_type, object_type="", object_id="", details=None, 
         event_type=event_type,
         object_type=object_type,
         object_id="" if object_id is None else str(object_id),
-        details=details or {},
+        details=details,
     )
 
 

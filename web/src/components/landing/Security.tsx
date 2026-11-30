@@ -11,8 +11,8 @@ export function Security({ maxFileMb }: { maxFileMb: number }) {
   const items = [
     {
       icon: Cloud,
-      title: "Local, Gemini or Hosted",
-      text: "Local runs through Ollama on the workspace server. Gemini and Hosted send the question and the retrieved passages to those providers, and the workspace asks you to confirm before switching.",
+      title: "The right model for each job",
+      text: "Private mode keeps questions about your documents on your own server through Ollama. The hosted beta uses Google Gemini for every job, including document questions and team rooms with the AI assistant on. Every send to a cloud model is logged.",
     },
     {
       icon: Filter,

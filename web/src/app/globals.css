@@ -97,6 +97,22 @@
     font-feature-settings: "ss01", "cv11";
   }
 
+  /* The open list of a select is drawn by the browser; give it the theme's own colors so it is never white-on-white */
+  select,
+  select option,
+  select optgroup {
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+
+  select option:checked {
+    background-color: var(--hover);
+  }
+
+  select option:disabled {
+    color: var(--ink-3);
+  }
+
   ::selection {
     background: var(--ink);
     color: var(--bg);

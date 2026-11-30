@@ -27,7 +27,7 @@ Prerequisites: Python 3.11+, Node 20.9+, and optionally [Ollama](https://ollama.
 Or step by step:
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env                         # then edit provider settings below
 .venv/bin/python manage.py migrate           # creates the tables
 .venv/bin/python manage.py runserver 127.0.0.1:8300
@@ -54,7 +54,7 @@ Set these in `.env` for Django. The browser never sees keys; the chat shows a cl
 | Gemini | `DOCUTRUST_GEMINI_API_KEY`, optional `DOCUTRUST_GEMINI_MODELS` | **No key is set in this repo.** Add yours to `.env`. Cloud provider. |
 | Hosted | `DOCUTRUST_HOSTED_BASE_URL`, `DOCUTRUST_HOSTED_API_KEY`, `DOCUTRUST_HOSTED_MODELS` | Any OpenAI-compatible API. Cloud provider. |
 
-Questions and retrieved passages are sent to Gemini and Hosted. The UI asks for confirmation when switching to them. `DOCUTRUST_AI_PROVIDER` sets the default.
+`DOCUTRUST_AI_MODE` decides where jobs run (`workspace/router.py`). **`private`** (default locally): retrieved document passages are only ever sent to the Local model; Gemini and Hosted serve jobs that read text typed in the request, when an Owner allows it in AI settings and the text shows nothing sensitive. **`cloud`** (default on Vercel, the beta setting): Gemini handles everything, including document questions and team rooms with the AI assistant on; a local model is used only when installed. In both modes every cloud send is written to the audit log without its text, and an Owner can turn cloud models off. The chat defaults to **Auto**.
 
 ### Search, meetings and attendance settings
 

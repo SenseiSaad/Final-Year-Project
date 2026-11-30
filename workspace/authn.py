@@ -1,6 +1,7 @@
 """Sessions: short access token plus rotating refresh token, both in HttpOnly cookies."""
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import timedelta
@@ -86,19 +87,36 @@ def create_reset_token(user):
 
 def set_cookies(response, user, refresh=None):
     secure = not settings.DEBUG
-    response.set_cookie(ACCESS_COOKIE, make_access(user), max_age=ACCESS_TTL, httponly=True, samesite="Lax", secure=secure, path="/")
+    same_site = settings.AUTH_COOKIE_SAMESITE
+    response.set_cookie(ACCESS_COOKIE, make_access(user), max_age=ACCESS_TTL, httponly=True, samesite=same_site, secure=secure, path="/")
     if refresh:
-        response.set_cookie(REFRESH_COOKIE, refresh, max_age=REFRESH_TTL, httponly=True, samesite="Lax", secure=secure, path="/api/workspace/auth/")
+        response.set_cookie(REFRESH_COOKIE, refresh, max_age=REFRESH_TTL, httponly=True, samesite=same_site, secure=secure, path="/api/workspace/auth/")
     return response
 
 
 def clear_cookies(response):
-    response.delete_cookie(ACCESS_COOKIE, path="/", samesite="Lax")
-    response.delete_cookie(REFRESH_COOKIE, path="/api/workspace/auth/", samesite="Lax")
+    response.delete_cookie(ACCESS_COOKIE, path="/", samesite=settings.AUTH_COOKIE_SAMESITE)
+    response.delete_cookie(REFRESH_COOKIE, path="/api/workspace/auth/", samesite=settings.AUTH_COOKIE_SAMESITE)
     return response
 
 
 def client_ip(request):
+    """The visitor's address. Behind trusted proxies, count back from the end of X-Forwarded-For.
+
+    Each trusted proxy appends the address it received the request from, so with N of them the visitor is the
+    Nth entry from the right. Anything the visitor wrote themselves sits further left and is ignored.
+    """
+    secret = settings.ORIGIN_SECRET
+    if secret and hmac.compare_digest(request.headers.get("X-Origin-Verify", "").encode(), secret.encode()):
+        # The website's proxy saw the visitor's real address and vouches for it with the shared secret
+        forwarded = request.headers.get("X-Client-IP", "").strip()
+        if forwarded:
+            return forwarded[:64]
+    hops = settings.TRUSTED_PROXY_HOPS
+    if hops > 0:
+        chain = [part.strip() for part in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",") if part.strip()]
+        if len(chain) >= hops:
+            return chain[-hops]
     return request.META.get("REMOTE_ADDR", "")
 
 

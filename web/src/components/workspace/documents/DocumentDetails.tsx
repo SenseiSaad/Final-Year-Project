@@ -8,6 +8,7 @@ import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Tag, ErrorNote } from "@/components/workspace/ui";
+import { Segmented } from "@/components/ui/Segmented";
 import { useResource } from "@/hooks/useResource";
 import { downloadFromApi, errorMessage, formatBytes, formatDateTime, postForm, type Bootstrap } from "@/lib/workspace-api";
 
@@ -309,13 +310,16 @@ function Versions({ doc, onReplaced }: { doc: LibraryDocument; onReplaced: (doc:
   );
 }
 
-type ShareRow = { id: number; recipient: string; company: string; expires_at: string | null };
+type ShareRow = { id: number; recipient: string; company: string; company_code?: string | null; expires_at: string | null };
 
-/* Read-only sharing with one person in another company. The owner picks an optional end date and can stop at any time. */
+/* Read-only sharing with another company by its unique code (or with one person there by email). The owner picks an
+   optional end date and can stop at any time. */
 function Sharing({ doc }: { doc: LibraryDocument }) {
   const { request } = useWorkspace();
   const load = useCallback((signal: AbortSignal) => request<{ shares: ShareRow[] }>(`/documents/${doc.id}/shares/`, { signal }), [request, doc.id]);
   const { data, error, reload } = useResource(load);
+  const [mode, setMode] = useState(0); // 0: company code, 1: email only
+  const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
@@ -326,7 +330,8 @@ function Sharing({ doc }: { doc: LibraryDocument }) {
     setBusy(true);
     setFailure(null);
     try {
-      await request(`/documents/${doc.id}/shares/`, { method: "POST", json: { email, expires_at: until || undefined } });
+      await request(`/documents/${doc.id}/shares/`, { method: "POST", json: { ...(mode === 0 ? { company_code: code.trim() } : {}), email: email.trim() || undefined, expires_at: until || undefined } });
+      setCode("");
       setEmail("");
       setUntil("");
       reload();
@@ -349,13 +354,16 @@ function Sharing({ doc }: { doc: LibraryDocument }) {
   return (
     <div>
       <h3 className="text-[14px] font-medium">Share with another company</h3>
-      <p className="mt-1 text-[13px] leading-[20px] text-ink-3">The person reads and downloads this file and can ask the chat about it. They cannot change it. Only share with an address you know belongs to them.</p>
+      <p className="mt-1 text-[13px] leading-[20px] text-ink-3">
+        Enter the other company&apos;s unique code (they find it under Account). Their Owner receives the file, or name one person there. They read and download it and can ask the chat about it, but cannot change it.
+      </p>
       {error && <div className="mt-2"><ErrorNote message={error} /></div>}
       <ul className="mt-2 divide-y divide-line">
         {(data?.shares ?? []).map((s) => (
           <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
             <span className="min-w-0 truncate">
               {s.recipient} at {s.company}
+              {s.company_code ? ` (${s.company_code})` : ""}
               {s.expires_at ? ` · until ${formatDateTime(s.expires_at)}` : ""}
             </span>
             <Button variant="ghost" size="sm" onClick={() => void stop(s.id)}>
@@ -364,8 +372,18 @@ function Sharing({ doc }: { doc: LibraryDocument }) {
           </li>
         ))}
       </ul>
-      <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9.5rem_auto]">
-        <Input aria-label="Email of the person" type="email" placeholder="name@company.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Segmented label="Share using" options={["Company code", "Email only"]} value={mode} onChange={setMode} className="mt-3" />
+      <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9.5rem_auto]">
+        {mode === 0 && <Input aria-label="Company code" placeholder="DT-ABC123" required autoCapitalize="characters" autoComplete="off" className="font-mono uppercase" value={code} onChange={(e) => setCode(e.target.value)} />}
+        <Input
+          aria-label={mode === 0 ? "Email of one person there (optional)" : "Email of the person"}
+          type="email"
+          placeholder={mode === 0 ? "Person's email (optional)" : "name@company.com"}
+          required={mode === 1}
+          className={mode === 1 ? "sm:col-span-2" : undefined}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
         <Input aria-label="Stop sharing on (optional)" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
         <Button type="submit" loading={busy}>
           Share

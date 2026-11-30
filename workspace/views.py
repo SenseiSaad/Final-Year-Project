@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from contextvars import ContextVar
+from datetime import timedelta
 from functools import wraps
 
 from django.core.exceptions import ValidationError
@@ -19,10 +20,10 @@ from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from . import access
+from . import access, authn
 from .hierarchy import can_view_member, subordinate_ids
-from . import extras, forms, meetings, moderation, providers, services, shares, usage
-from .audit import append_audit, people_summary, verify_chain
+from . import extras, forms, meetings, moderation, providers, router, services, shares, usage
+from .audit import ORIGIN, append_audit, describe_device, people_summary, verify_chain
 from .models import (
     AIMessage,
     AIThread,
@@ -46,7 +47,7 @@ from .policies import (
     resolve_actor,
 )
 from .retrieval import ALLOWED_EXTENSIONS, signature_note
-from .permissions import PERMISSIONS as PERMISSION_ROWS
+from .permissions import PERMISSIONS as PERMISSION_ROWS, ROLE_DEFS
 
 MAX_JSON_BODY = 128 * 1024
 CURRENT_WS = ContextVar("current_workspace", default=None)
@@ -71,6 +72,7 @@ def api(*methods, perm=None, public=False):
         @require_http_methods(list(methods))
         @wraps(view)
         def wrapper(request, *args, **kwargs):
+            ORIGIN.set((authn.client_ip(request), describe_device(request.META.get("HTTP_USER_AGENT", ""))))
             try:
                 actor = None
                 if not public:
@@ -233,13 +235,41 @@ def room_json(room, actor):
     }
 
 
-def room_message_json(message):
+ASSISTANT_LABELS = {"Assistant", "Meeting assistant"}
+ADMIN_RANK = ROLE_DEFS["admin"][1]
+
+
+def sender_role(message):
+    """The badge shown beside a sender: their role, or "AI" for the assistant. None for someone who has left."""
+    if message.sender_id is not None:
+        role = message.sender.role
+        return {"code": role.code, "name": role.name, "rank": role.rank}
+    if message.sender_label in ASSISTANT_LABELS:
+        return {"code": "assistant", "name": "AI", "rank": -1}
+    return None
+
+
+def can_edit_message(actor, message):
+    """People edit their own messages. An Admin or higher also edits other people's, up to their own rank, and the assistant's."""
+    if message.sender_id is not None and message.sender_id == actor.persona.pk:
+        return True
+    mine = actor.role.rank
+    if mine < ADMIN_RANK:
+        return False
+    return message.sender_id is None or message.sender.role.rank <= mine
+
+
+def room_message_json(message, actor=None):
     return {
         "id": message.pk,
         "sender": message.sender_label,
         "sender_id": message.sender_id,
+        "role": sender_role(message),
         "content": message.content,
         "created_at": message.created_at.isoformat(),
+        "edited_at": message.edited_at.isoformat() if message.edited_at else None,
+        "edited_by": message.edited_by_label or None,
+        "can_edit": can_edit_message(actor, message) if actor else False,
     }
 
 
@@ -260,20 +290,41 @@ def audit_json(event):
     }
 
 
+AUTO_NOTES = {
+    "private": "Auto picks the model for each job. Questions about your documents always run on the workspace server.",
+    "cloud": "Beta: Auto uses Gemini for everything, including questions about your documents. A local model is used only if it is installed.",
+}
+
+
+def auto_entry():
+    return {
+        "id": router.AUTO,
+        "label": "Auto",
+        "kind": "auto",
+        "external": False,
+        "status": "ready",
+        "available": True,
+        "note": AUTO_NOTES[providers.ai_mode()],
+        "models": [],
+        "default_model": "",
+    }
+
+
 def workspace_catalog(workspace):
-    """The provider list this workspace may use: cloud providers drop out when an admin turned them off, and the
-    admin's default model becomes the preselected one."""
+    """What people can pick in the chat: Auto (preselected unless an admin picked a default) and the local models the
+    company runs. Cloud models are reached through Auto and the router. In the cloud beta a local model is listed only
+    when it is installed and reachable."""
+    mode = providers.ai_mode()
     catalog = providers.provider_catalog()
-    if not workspace.allow_cloud:
-        catalog["providers"] = [p for p in catalog["providers"] if p["kind"] == "local"]
+    local = [p for p in catalog["providers"] if p["kind"] == "local" and (mode == "private" or p["available"])]
+    catalog["providers"] = [auto_entry(), *local]
+    catalog["selected"] = {"provider": router.AUTO, "model": ""}
     chosen = next((p for p in catalog["providers"] if p["id"] == workspace.ai_provider and p["available"]), None)
     if chosen:
         model = workspace.ai_model if workspace.ai_model in chosen["models"] else chosen["default_model"]
         catalog["selected"] = {"provider": chosen["id"], "model": model}
-    elif not any(p["id"] == catalog["selected"]["provider"] for p in catalog["providers"]) and catalog["providers"]:
-        first = catalog["providers"][0]
-        catalog["selected"] = {"provider": first["id"], "model": first["default_model"]}
     catalog["allow_cloud"] = workspace.allow_cloud
+    catalog["mode"] = mode
     return catalog
 
 
@@ -315,7 +366,7 @@ def bootstrap(request, actor):
             "max_upload_bytes": services.max_upload_bytes(),
             "extensions": sorted(ALLOWED_EXTENSIONS),
         },
-        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name},
+        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name, "code": actor.persona.workspace.company_code},
     }
 
 
@@ -352,6 +403,22 @@ def documents_reindex(request, actor):
     return {"reindexed": done, "failed": failed}
 
 
+def ai_settings_json(workspace):
+    since = timezone.now() - timedelta(days=30)
+    return {
+        "provider": workspace.ai_provider,
+        "model": workspace.ai_model,
+        "allow_cloud": workspace.allow_cloud,
+        "mode": providers.ai_mode(),
+        "priority": workspace.ai_priority or router.DEFAULT_PRIORITY,
+        "priorities": [{"id": key, "label": label} for key, label in router.PRIORITIES.items()],
+        "cloud_tasks": list(workspace.cloud_tasks or []),
+        "policy": router.policy(workspace),
+        "cloud_sends_30d": ws(AuditEvent).filter(event_type="ai.cloud_send", timestamp__gte=since).count(),
+        "catalog": providers.provider_catalog(),
+    }
+
+
 @api("GET", "PATCH", perm="ai.settings")
 def ai_settings(request, actor):
     workspace = actor.persona.workspace
@@ -362,8 +429,24 @@ def ai_settings(request, actor):
             if not isinstance(payload["allow_cloud"], bool):
                 raise ApiError("allow_cloud must be true or false.")
             workspace.allow_cloud = payload["allow_cloud"]
+        if "priority" in payload:
+            if payload["priority"] not in router.PRIORITIES:
+                raise ApiError("Priority must be privacy, balanced or speed.")
+            workspace.ai_priority = payload["priority"]
+        if "cloud_tasks" in payload:
+            tasks = payload["cloud_tasks"]
+            if not isinstance(tasks, list) or any(not isinstance(t, str) for t in tasks):
+                raise ApiError("cloud_tasks must be a list of task names.")
+            unknown = [t for t in tasks if t not in router.TASKS]
+            if unknown:
+                raise ApiError("Unknown task: " + unknown[0][:40] + ".")
+            if any(router.TASKS[t]["data"] == "document" for t in tasks):
+                raise ApiError("Questions about documents always run on the workspace server and cannot use a cloud model.")
+            workspace.cloud_tasks = sorted(set(tasks))
         if "provider" in payload:
             provider = str(payload["provider"] or "")
+            if provider == router.AUTO:
+                provider = ""
             info = next((p for p in catalog["providers"] if p["id"] == provider), None)
             if provider and info is None:
                 raise ApiError("Unsupported provider.")
@@ -378,8 +461,25 @@ def ai_settings(request, actor):
             if current and current["kind"] == "cloud":
                 workspace.ai_provider = workspace.ai_model = ""
         workspace.save()
-        append_audit(actor, "ai.settings.update", "workspace", workspace.pk, {"provider": workspace.ai_provider, "model": workspace.ai_model, "allow_cloud": workspace.allow_cloud})
-    return {"provider": workspace.ai_provider, "model": workspace.ai_model, "allow_cloud": workspace.allow_cloud, "catalog": providers.provider_catalog()}
+        append_audit(actor, "ai.settings.update", "workspace", workspace.pk, {
+            "provider": workspace.ai_provider, "model": workspace.ai_model, "allow_cloud": workspace.allow_cloud,
+            "priority": workspace.ai_priority, "cloud_tasks": list(workspace.cloud_tasks or []),
+        })
+    return ai_settings_json(workspace)
+
+
+@api("POST", perm="ai.settings")
+def ai_route_preview(request, actor):
+    """Where a piece of text would be sent, so an Owner can try the rules without calling any model. Nothing is stored."""
+    payload = body(request)
+    task = payload.get("task") or "form_draft"
+    if task not in router.TASKS:
+        raise ApiError("Unknown task.")
+    text = str(payload.get("text") or "")[:4000]
+    try:
+        return router.preview(actor.persona.workspace, task, text, payload.get("provider"))
+    except ValueError as exc:
+        raise ApiError(str(exc)) from None
 
 
 @api("GET", perm="usage.view")
@@ -577,7 +677,7 @@ def document_version_file(request, actor, document_id, number):
 
 def share_json(share):
     return {"id": share.pk, "recipient": share.recipient.display_name, "company": share.recipient.workspace.name,
-            "created_at": share.created_at.isoformat(), "expires_at": share.expires_at.isoformat() if share.expires_at else None,
+            "company_code": share.recipient.workspace.company_code, "created_at": share.created_at.isoformat(), "expires_at": share.expires_at.isoformat() if share.expires_at else None,
             "revoked": share.revoked_at is not None}
 
 
@@ -590,10 +690,18 @@ def document_shares(request, actor, document_id):
         rows = document.shares.filter(revoked_at=None).select_related("recipient__workspace")
         return {"shares": [share_json(s) for s in rows]}
     payload = body(request)
-    email = text_field(payload, "email", "Email", max_length=254).lower()
-    recipient = shares.find_recipient(email, document)
-    if recipient is None:
-        raise ApiError("No active account with that email exists in another workspace. Sharing here is for people in other companies; people in yours use the access settings.")
+    code = str(payload.get("company_code") or "").strip().upper()
+    if code:
+        # A company code names the company; an email names the person there, and without one the company's Owner receives it
+        email = str(payload.get("email") or "").strip().lower()
+        recipient = shares.find_recipient_by_code(code, email, document)
+        if recipient is None:
+            raise ApiError("No company with that code has " + ("an active person with that email." if email else "an Owner to receive it.") + " Check the code with the other company. Sharing here is for other companies; people in yours use the access settings.")
+    else:
+        email = text_field(payload, "email", "Email", max_length=254).lower()
+        recipient = shares.find_recipient(email, document)
+        if recipient is None:
+            raise ApiError("No active account with that email exists in another workspace. Sharing here is for people in other companies; people in yours use the access settings.")
     expires = None
     if payload.get("expires_at"):
         try:
@@ -605,7 +713,7 @@ def document_shares(request, actor, document_id):
     if document.shares.filter(recipient=recipient, revoked_at=None).exists():
         raise ApiError("This document is already shared with that person.", 409)
     share = DocumentShare.objects.create(document=document, recipient=recipient, shared_by=actor.persona, shared_by_label=actor.label, expires_at=expires)
-    append_audit(actor, "share.create", "document", document.pk, {"title": document.title, "to": recipient.display_name, "company": recipient.workspace.name, "expires_at": expires.isoformat() if expires else None})
+    append_audit(actor, "share.create", "document", document.pk, {"title": document.title, "to": recipient.display_name, "company": recipient.workspace.name, "company_code": recipient.workspace.company_code, "expires_at": expires.isoformat() if expires else None})
     return {"share": share_json(share)}, 201
 
 
@@ -682,7 +790,8 @@ def moderate(actor, text, where):
 
 
 def ask_inputs(actor, thread, payload):
-    """Validate a question and choose the provider. Raises ApiError when the question may not be asked."""
+    """Validate a question and read the model choice (Auto, or a provider and model). Raises ApiError when the
+    question may not be asked."""
     question = text_field(payload, "question", "Question", max_length=4000)
     moderate(actor, question, "chat")
     try:
@@ -690,15 +799,23 @@ def ask_inputs(actor, thread, payload):
     except usage.LimitReached as exc:
         raise ApiError(str(exc), 429) from None
     workspace = thread.workspace
-    wanted_provider = payload.get("provider") or workspace.ai_provider or None
+    wanted_provider = payload.get("provider") or workspace.ai_provider or router.AUTO
     wanted_model = payload.get("model") or (workspace.ai_model if not payload.get("provider") else None) or None
     try:
-        provider, model, info = providers.resolve_selection(wanted_provider, wanted_model)
+        provider, model = router.normalize(wanted_provider, wanted_model)
     except ValueError as exc:
         raise ApiError(str(exc)) from None
-    if info.get("kind") == "cloud" and not workspace.allow_cloud:
-        raise ApiError("Cloud models are turned off for this workspace. Use the Local model.", 403)
     return question, provider, model
+
+
+def document_model(actor, thread, provider, model):
+    """The model that may read this workspace's documents. Always one the company runs; a cloud choice is refused."""
+    try:
+        decision = router.decide(thread.workspace, "doc_qa", "", provider, model)
+    except router.CloudBlocked as exc:
+        append_audit(actor, "ai.cloud_blocked", "chat", thread.pk, {"task": "doc_qa", "provider": provider})
+        raise ApiError(str(exc), 403) from None
+    return decision.provider, decision.model
 
 
 def ask_in_thread(actor, thread, payload):
@@ -711,6 +828,7 @@ def ask_in_thread(actor, thread, payload):
         elif meetings.detect(question):
             user_message, reply = meetings.handle_in_thread(actor, thread, question)
         else:
+            provider, model = document_model(actor, thread, provider, model)
             user_message, reply = services.ask(actor, thread, question, provider, model)
         reply.response_ms = int((time.perf_counter() - started) * 1000)
         reply.save(update_fields=["response_ms"])
@@ -774,6 +892,7 @@ def chat_messages_stream(request, actor, thread_id):
                 yield _sse("error", {"error": exc.message, "status": exc.status})
         response = StreamingHttpResponse(whole(), content_type="text/event-stream")
     else:
+        provider, model = document_model(actor, thread, provider, model)
         sources, audit = services.prepare_ask(actor, question, provider, model)
 
         def events():
@@ -802,7 +921,8 @@ def chat_messages_stream(request, actor, thread_id):
                 yield _sse("error", {"error": "The answer could not be completed.", "status": 500})
 
         response = StreamingHttpResponse(events(), content_type="text/event-stream")
-    response["Cache-Control"] = "no-cache"
+    # no-transform keeps proxies from compressing (and so buffering) the stream
+    response["Cache-Control"] = "no-cache, no-transform"
     response["X-Accel-Buffering"] = "no"
     return response
 
@@ -916,8 +1036,18 @@ def team_messages(request, actor, room_id):
             after = int(request.GET.get("after", "0"))
         except ValueError:
             raise ApiError("after must be a number.") from None
-        rows = room.messages.filter(pk__gt=after).order_by("-id")[:200]
-        return {"room": room_json(room, actor), "messages": [room_message_json(m) for m in reversed(list(rows))]}
+        base = room.messages.select_related("sender__role")
+        rows = base.filter(pk__gt=after).order_by("-id")[:200]
+        result = {"room": room_json(room, actor), "messages": [room_message_json(m, actor) for m in reversed(list(rows))], "server_time": timezone.now().isoformat()}
+        if request.GET.get("edited_since"):
+            try:
+                since = datetime.datetime.fromisoformat(request.GET["edited_since"])
+            except ValueError:
+                raise ApiError("edited_since must be a timestamp.") from None
+            if since.tzinfo is None:
+                since = since.replace(tzinfo=datetime.timezone.utc)
+            result["edited"] = [room_message_json(m, actor) for m in base.filter(pk__lte=after, edited_at__gt=since)[:100]]
+        return result
     if not actor.can("rooms.post"):
         raise ApiError("Your role cannot post in rooms.", 403)
     payload = body(request)
@@ -929,7 +1059,31 @@ def team_messages(request, actor, room_id):
         meetings.watch_room(room, message)
     except Exception:  # the assistant must never stop a message from being posted
         logging.getLogger(__name__).exception("meeting assistant failed in room %s", room.pk)
-    return {"message": room_message_json(message)}, 201
+    message = TeamMessage.objects.select_related("sender__role").get(pk=message.pk)
+    return {"message": room_message_json(message, actor)}, 201
+
+
+@api("PATCH")
+def team_message_edit(request, actor, room_id, message_id):
+    """Change the text of a message. Your own, or anyone's up to your rank if you are an Admin or higher."""
+    room = visible_room(actor, room_id)
+    message = fetch(TeamMessage, message_id, "Message", room.messages.select_related("sender__role"))
+    if not can_edit_message(actor, message):
+        raise ApiError("You can only edit your own messages. Admins and the Owner can edit others'.", 403)
+    if not actor.can("rooms.post"):
+        raise ApiError("Your role cannot post in rooms.", 403)
+    content = text_field(body(request), "content", "Message", max_length=4000)
+    moderate(actor, content, "team_room")
+    if content == message.content:
+        return {"message": room_message_json(message, actor)}
+    message.content = content
+    message.edited_at = timezone.now()
+    message.edited_by_label = actor.label
+    message.save(update_fields=["content", "edited_at", "edited_by_label"])
+    append_audit(actor, "team.message.edit", "team_room", room.pk, {
+        "room": room.name, "message": message.pk, "author": message.sender_label, "by_other": message.sender_id != actor.persona.pk, "length": len(content),
+    })
+    return {"message": room_message_json(message, actor)}
 
 
 # ------------------------------------------------------------------ directory
@@ -1176,10 +1330,10 @@ def audit_export(request, actor):
     rows = list(filtered_audit(request).order_by("-sequence")[:20000])
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["sequence", "time_utc", "person", "role", "department", "event", "object_type", "object_id", "details", "previous_hash", "event_hash"])
+    writer.writerow(["sequence", "time_utc", "person", "role", "department", "ip_address", "device", "event", "object_type", "object_id", "details", "previous_hash", "event_hash"])
     for e in rows:
         writer.writerow([e.sequence, e.timestamp.isoformat(), _safe_cell(e.actor_label), _safe_cell(e.actor_role), _safe_cell(e.actor_department),
-                         e.event_type, e.object_type, _safe_cell(e.object_id), _safe_cell(json.dumps(e.details, sort_keys=True)), e.previous_hash, e.event_hash])
+                         _safe_cell(e.details.get("ip", "")), _safe_cell(e.details.get("device", "")), e.event_type, e.object_type, _safe_cell(e.object_id), _safe_cell(json.dumps(e.details, sort_keys=True)), e.previous_hash, e.event_hash])
     append_audit(actor, "audit.export", "audit", "", {"rows": len(rows), "filters": {k: request.GET.get(k, "") for k in ("type", "from", "to", "q")}})
     response = HttpResponse(buffer.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="audit-{datetime.date.today().isoformat()}.csv"'

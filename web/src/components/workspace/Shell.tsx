@@ -22,7 +22,6 @@ import {
   Share2,
   Sparkles,
   History,
-  ScanSearch,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -71,8 +70,7 @@ function useNav(): NavItem[][] {
       { href: "/workspace/people", label: "People and roles", icon: Users, show: !!(caps?.manage_members || caps?.manage_roles || caps?.manage_departments) },
       { href: "/workspace/ai-settings", label: "AI settings", icon: Sparkles, show: !!caps?.manage_ai },
       { href: "/workspace/usage", label: "Usage", icon: ChartNoAxesColumn, show: !!caps?.view_usage },
-      { href: "/workspace/member-activity", label: "Member activity", icon: ScanSearch, show: !!caps?.view_audit },
-      { href: "/workspace/audit", label: "Audit log", icon: ShieldCheck, show: !!caps?.view_audit },
+      { href: "/workspace/audit", label: "Activity", icon: ShieldCheck, show: !!caps?.view_audit },
     ],
   ].map((group) => group.filter((item) => item.show)).filter((group) => group.length);
 }

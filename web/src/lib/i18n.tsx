@@ -40,8 +40,8 @@ const UR: Record<string, string> = {
   "Add PDF, Word, Markdown or text files. Text is extracted and indexed on the machine that runs the workspace, and you decide who may read each file.":
     "PDF, Word, Markdown ya text files add karein. Text workspace chalane wali machine par extract aur index hota hai, aur har file kaun parh sakta hai yeh aap tay karte hain.",
   Ask: "Poochhein",
-  "Questions are answered only from passages the current role may open, by a Local, Gemini or Hosted model you pick.":
-    "Sawal sirf un passages se jawab diye jate hain jo current role khol sakta hai, aur model aap chunte hain: Local, Gemini ya Hosted.",
+  "Questions are answered only from passages the current role may open, by Gemini in the hosted beta or a model on your own server.":
+    "Sawal sirf un passages se jawab diye jate hain jo current role khol sakta hai, aur jawab hosted beta mein Gemini ya aap ke apne server ka model deta hai.",
   Verify: "Verify karein",
   "Each answer lists the passages it came from. When no permitted source matches, you get a refusal instead of a guess.":
     "Har jawab batata hai ke woh kis passage se aya. Jab koi permitted source match nahi karta to guess ke bajaye refusal milta hai.",
@@ -84,9 +84,9 @@ const UR: Record<string, string> = {
   "What stays where": "Kya kahan rehta hai",
   "Plain statements about where your questions go and what the demo does and does not protect.":
     "Saaf baatein ke aapke sawal kahan jate hain aur demo kis cheez ki hifazat karta hai aur kis ki nahi.",
-  "Local, Gemini or Hosted": "Local, Gemini ya Hosted",
-  "Local runs through Ollama on the workspace server. Gemini and Hosted send the question and the retrieved passages to those providers, and the workspace asks you to confirm before switching.":
-    "Local workspace server par Ollama se chalta hai. Gemini aur Hosted sawal aur retrieved passages un providers ko bhejte hain, aur switch karne se pehle workspace aap se confirmation maangta hai.",
+  "The right model for each job": "Har kaam ke liye sahi model",
+  "Private mode keeps questions about your documents on your own server through Ollama. The hosted beta uses Google Gemini for every job, including document questions and team rooms with the AI assistant on. Every send to a cloud model is logged.":
+    "Private mode mein aap ke documents ke sawal aap ke apne server par Ollama se chalte hain. Hosted beta har kaam ke liye Google Gemini istemal karta hai, jis mein document ke sawal aur AI assistant wale team rooms bhi shamil hain. Cloud model ko har send log hota hai.",
   "Permissions come first": "Permissions pehle aati hain",
   "Passages are filtered by role, department and explicit scopes before ranking, so a model only receives text the person could open anyway.":
     "Ranking se pehle passages role, department aur explicit scopes se filter hote hain, is liye model ko sirf woh text milta hai jo shakhs waise bhi khol sakta tha.",
@@ -122,8 +122,8 @@ const UR: Record<string, string> = {
   "Conversations are saved per person. Each answer cites the passages it used, and a question with no permitted source is refused.":
     "Conversations har shakhs ke liye alag save hoti hain. Har jawab apne istemal kiye gaye passages cite karta hai, aur jis sawal ka koi permitted source na ho woh refuse hota hai.",
   Models: "Models",
-  "Pick Local, Gemini or Hosted per question; cloud choices ask for confirmation first.":
-    "Har sawal ke liye Local, Gemini ya Hosted chunein; cloud choice par pehle confirmation maangi jati hai.",
+  "Auto picks the model for each job: Gemini in the hosted beta, your own server in private mode.":
+    "Auto har kaam ke liye model chunta hai: hosted beta mein Gemini, private mode mein aap ka apna server.",
   Sources: "Sources",
   "Expand a citation to read the exact passage and page.":
     "Citation khol kar exact passage aur page parhein.",

@@ -374,7 +374,7 @@ def create_member(request, actor):
     return member, temp
 
 
-def set_status(actor, member_id, status):
+def set_status(actor, member_id, status, reason=""):
     member = fetch(Membership, member_id, "Member", Membership.objects.filter(workspace_id=actor.workspace_id).select_related("role", "department"))
     if not access.can_manage_member(actor, member):
         raise ApiError("You cannot change this member.", 403)
@@ -385,13 +385,18 @@ def set_status(actor, member_id, status):
     member.save(update_fields=["status", "strikes"])
     if status == Membership.Status.DEACTIVATED:
         authn.revoke_user_sessions(member.user)
-    append_audit(actor, f"member.{'deactivate' if status == 'deactivated' else 'reactivate'}", "member", member.pk, {"email": member.email, "restored_from_freeze": was_frozen})
+    append_audit(actor, f"member.{'deactivate' if status == 'deactivated' else 'reactivate'}", "member", member.pk, {"email": member.email, "restored_from_freeze": was_frozen, **({"reason": reason} if reason else {})})
     return member
 
 
 @api("POST")
 def member_deactivate(request, actor, member_id):
-    return {"ok": True, "status": set_status(actor, member_id, Membership.Status.DEACTIVATED).status}
+    """Pause someone's access. An optional reason (up to 200 characters) is written to the audit log."""
+    payload = body(request) if request.body and request.content_type == "application/json" else {}
+    reason = payload.get("reason", "")
+    if not isinstance(reason, str) or len(reason.strip()) > 200:
+        raise ApiError("The reason must be text of up to 200 characters.")
+    return {"ok": True, "status": set_status(actor, member_id, Membership.Status.DEACTIVATED, reason.strip()).status}
 
 
 @api("POST")
@@ -403,7 +408,7 @@ def settings_json(workspace, actor):
     return {
         "name": workspace.name, "kind": workspace.kind, "website": workspace.website,
         "expected_size": workspace.expected_size, "created_at": workspace.created_at.isoformat(),
-        "is_protected": workspace.is_protected, "can_manage": actor.can("workspace.manage"),
+        "is_protected": workspace.is_protected, "can_manage": actor.can("workspace.manage"), "company_code": workspace.company_code,
     }
 
 

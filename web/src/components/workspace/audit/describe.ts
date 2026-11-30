@@ -28,11 +28,48 @@ const labels: Record<string, string> = {
   "announcement.delete": "Deleted an announcement",
   "audit.verify": "Verified the audit chain",
   "audit.history.view": "Opened a person's timeline",
+  "audit.export": "Exported the audit log",
+  "auth.signup": "Created the workspace",
+  "auth.login": "Signed in",
+  "auth.login.fail": "Failed sign-in",
+  "auth.password.change": "Changed their password",
+  "auth.password.reset": "Reset their password",
+  "invite.create": "Invited someone",
+  "invite.accept": "Accepted an invitation",
+  "invite.revoke": "Cancelled an invitation",
+  "member.deactivate": "Paused someone's access",
+  "member.reactivate": "Restored someone's access",
+  "member.freeze": "Account frozen after strikes",
+  "moderation.flag": "Message blocked by moderation",
+  "share.create": "Shared a document outside the workspace",
+  "share.revoke": "Stopped sharing a document",
+  "share.download": "Downloaded a shared document",
+  "document.reindex": "Re-indexed a document",
+  "document.version": "Uploaded a new version",
+  "chat.rate": "Rated an answer",
+  "attendance.check_in": "Checked in",
+  "attendance.check_out": "Checked out",
+  "attendance.strike": "Received an attendance strike",
+  "meeting.auto_create": "Meeting scheduled by the assistant",
+  "meeting.create": "Scheduled a meeting",
+  "meeting.cancel": "Cancelled a meeting",
+  "form.generate": "Drafted a form",
+  "form.draft": "Drafted a letter",
+  "ai.settings.update": "Changed AI settings",
+  "team.message.edit": "Edited a message",
+  "note.create": "Saved a note",
+  "ai.cloud_send": "Sent typed text to a cloud model",
+  "ai.cloud_blocked": "Refused to send documents to a cloud model",
+  "workspace.update": "Changed workspace details",
+  "account.update": "Updated their profile",
+  "account.export": "Exported their data",
 };
 
 export function eventLabel(type: string): string {
   return labels[type] ?? type;
 }
+
+const taskNames: Record<string, string> = { doc_qa: "document question", form_draft: "form or letter" };
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
@@ -54,8 +91,14 @@ export function eventSummary(event: AuditEventItem): string {
       return d.valid ? "Chain intact" : "Chain broken";
     case "audit.history.view":
       return text(d.viewed);
+    case "team.message.edit":
+      return [text(d.room), d.by_other ? `edited ${text(d.author)}'s message` : ""].filter(Boolean).join(" · ");
+    case "ai.cloud_send":
+      return [text(d.provider), taskNames[text(d.task)] ?? text(d.task), d.characters ? `${text(d.characters)} characters` : ""].filter(Boolean).join(" · ");
+    case "ai.cloud_blocked":
+      return [text(d.provider), taskNames[text(d.task)] ?? text(d.task)].filter(Boolean).join(" · ");
     default:
-      return text(d.title) || text(d.name) || text(d.username) || text(d.code) || text(d.room);
+      return text(d.title) || text(d.name) || text(d.username) || text(d.code) || text(d.room) || text(d.email);
   }
 }
 

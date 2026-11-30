@@ -7,12 +7,13 @@ import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { Button } from "@/components/ui/Button";
 import { useResource } from "@/hooks/useResource";
 import { cn } from "@/lib/cn";
-import { errorMessage, type Bootstrap, type Room, type RoomMessage } from "@/lib/workspace-api";
+import { errorMessage, type Bootstrap, type Member, type Room, type RoomMessage } from "@/lib/workspace-api";
 
 import { EmptyState, ErrorNote, Skeleton } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
 import { Composer } from "./Composer";
 import { RoomEditor, type EditorTarget } from "./RoomEditor";
+import { mentionOptions } from "./mentions";
 import { groupMessages, RoomMessages } from "./RoomMessages";
 import { useStaggerIn } from "./useStaggerIn";
 
@@ -113,7 +114,7 @@ function TeamScreen({ boot }: { boot: Bootstrap }) {
 
       <section aria-label="Room conversation" className={cn("min-h-0 min-w-0 flex-col lg:flex", view === "room" ? "flex" : "hidden")}>
         {active ? (
-          <RoomPanel key={active.id} room={active} userId={boot.user.id} onBack={() => setView("list")} onManage={() => setEditor(active)} />
+          <RoomPanel key={active.id} room={active} userId={boot.user.id} people={boot.personas} onBack={() => setView("list")} onManage={() => setEditor(active)} />
         ) : (
           <>
             <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 sm:px-5 lg:hidden">
@@ -148,7 +149,7 @@ function TeamScreen({ boot }: { boot: Bootstrap }) {
   );
 }
 
-function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: number; onBack: () => void; onManage: () => void }) {
+function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; userId: number; people: Member[]; onBack: () => void; onManage: () => void }) {
   const { request } = useWorkspace();
   const reduced = useReducedMotion();
   const [messages, setMessages] = useState<RoomMessage[]>([]);
@@ -158,6 +159,7 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
   const [sending, setSending] = useState(false);
   const [unseen, setUnseen] = useState(0);
   const lastId = useRef(0);
+  const editedSince = useRef(new Date().toISOString());
   const seen = useRef(new Set<number>());
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -177,7 +179,14 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
 
   const poll = useCallback(async () => {
     try {
-      const result = await request<{ messages: RoomMessage[] }>(`/rooms/${room.id}/messages/?after=${lastId.current}`);
+      const result = await request<{ messages: RoomMessage[]; edited?: RoomMessage[]; server_time?: string }>(
+        `/rooms/${room.id}/messages/?after=${lastId.current}&edited_since=${encodeURIComponent(editedSince.current)}`,
+      );
+      if (result.edited?.length) {
+        const changed = new Map(result.edited.map((m) => [m.id, m]));
+        setMessages((previous) => previous.map((m) => changed.get(m.id) ?? m));
+      }
+      if (result.server_time) editedSince.current = result.server_time;
       if (result.messages.length) {
         lastId.current = Math.max(lastId.current, result.messages[result.messages.length - 1].id);
         append(result.messages, false);
@@ -243,6 +252,17 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
   }
 
   const days = useMemo(() => groupMessages(messages, userId), [messages, userId]);
+  const mentions = useMemo(() => mentionOptions(people, room.meeting_assistant, room.scope === "members" ? room.member_ids : null), [people, room]);
+
+  async function edit(id: number, content: string) {
+    try {
+      const result = await request<{ message: RoomMessage }>(`/rooms/${room.id}/messages/${id}/`, { method: "PATCH", json: { content } });
+      setMessages((previous) => previous.map((m) => (m.id === id ? result.message : m)));
+      return null;
+    } catch (e) {
+      return errorMessage(e);
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 animate-[fade-in_300ms_var(--ease-soft)_both] flex-col">
@@ -258,7 +278,7 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
           <p className="truncate text-[13px] leading-[16px] text-ink-3">
             {scopeText(room)}
             {room.description ? `, ${room.description}` : ""}
-            {room.meeting_assistant ? ". Meeting assistant is on: it reads this room and books meetings people agree on" : ""}
+            {room.meeting_assistant ? ". AI assistant is on: it books meetings people agree on, and answers @ai" : ""}
           </p>
         </div>
         {room.can_manage && (
@@ -279,7 +299,7 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
             </div>
           )}
           {loaded && messages.length === 0 && <EmptyState icon={MessagesSquare} title="No messages yet" text={`Start the conversation in ${room.name}.`} />}
-          {messages.length > 0 && <RoomMessages days={days} fresh={fresh} />}
+          {messages.length > 0 && <RoomMessages days={days} fresh={fresh} people={people} onEdit={edit} />}
         </div>
         {unseen > 0 && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
@@ -294,7 +314,7 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
       <div className="shrink-0 border-t border-line">
         <div className="mx-auto grid w-full max-w-[46rem] gap-3 px-5 pb-4 pt-3 sm:px-8">
           {error && <ErrorNote message={error} />}
-          <Composer id="room-message" label={`Message ${room.name}`} placeholder={`Message ${room.name}`} sendLabel="Send message" busyLabel="Sending message" busy={sending} onSend={send} />
+          <Composer id="room-message" label={`Message ${room.name}`} placeholder={room.meeting_assistant ? `Message ${room.name}, or type @ai for help` : `Message ${room.name}`} mentions={mentions} sendLabel="Send message" busyLabel="Sending message" busy={sending} onSend={send} />
         </div>
       </div>
     </div>

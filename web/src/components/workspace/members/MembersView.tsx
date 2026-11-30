@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
+import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage, type Invite, type Member } from "@/lib/workspace-api";
 
@@ -23,6 +24,9 @@ export function MembersView() {
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<"invite" | "create" | null>(null);
   const [issued, setIssued] = useState<{ label: string; secret: string } | null>(null);
+  const [pausing, setPausing] = useState<Member | null>(null);
+  const [reason, setReason] = useState("");
+  const [pauseBusy, setPauseBusy] = useState(false);
 
   const perms = boot?.user.role.permissions ?? [];
   const full = perms.includes("*") || perms.includes("users.manage");
@@ -61,6 +65,15 @@ export function MembersView() {
     } catch (failure) {
       notify(errorMessage(failure), "error");
     }
+  }
+
+  async function confirmPause() {
+    if (!pausing) return;
+    setPauseBusy(true);
+    await act(() => request(`/members/${pausing.id}/deactivate/`, { method: "POST", json: { reason: reason.trim() } }), `${pausing.display_name} is paused`);
+    setPauseBusy(false);
+    setPausing(null);
+    setReason("");
   }
 
   const canChange = (m: Member) => m.role.code !== "owner" && m.id !== boot?.user.id && (boot?.roles.find((r) => r.code === m.role.code)?.rank ?? 99) < myRank;
@@ -162,15 +175,19 @@ export function MembersView() {
                       <span className="text-ink-2">{m.department?.name ?? "None"}</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">{m.status === "active" ? <Tag>Active</Tag> : <Tag tone="danger">{m.status === "frozen" ? "Frozen" : "Deactivated"}</Tag>}</td>
+                  <td className="px-4 py-3">{m.status === "active" ? <Tag>Active</Tag> : <Tag tone="danger">{m.status === "frozen" ? "Frozen" : "Paused"}</Tag>}</td>
                   <td className="px-4 py-3 text-right">
                     {editable && (
                       <Button
                         variant={m.status === "active" ? "danger" : "secondary"}
                         size="sm"
-                        onClick={() => void act(() => request(`/members/${m.id}/${m.status === "active" ? "deactivate" : "reactivate"}/`, { method: "POST", json: {} }), m.status === "active" ? "Deactivated" : m.status === "frozen" ? "Restored" : "Reactivated")}
+                        onClick={() =>
+                          m.status === "active"
+                            ? setPausing(m)
+                            : void act(() => request(`/members/${m.id}/reactivate/`, { method: "POST", json: {} }), `${m.display_name} can sign in again`)
+                        }
                       >
-                        {m.status === "active" ? "Deactivate" : m.status === "frozen" ? "Restore" : "Reactivate"}
+                        {m.status === "active" ? "Pause access" : "Restore access"}
                       </Button>
                     )}
                   </td>
@@ -198,6 +215,23 @@ export function MembersView() {
           </ul>
         </section>
       )}
+      <Modal open={pausing !== null} onClose={() => (pauseBusy ? undefined : setPausing(null))} label="Pause access" className="top-[18vh] mt-0 w-[min(460px,calc(100vw-24px))]">
+        <div className="rounded-[18px] border border-line-strong bg-surface p-6 shadow-window">
+          <h2 className="text-[18px] font-medium">Pause access for {pausing?.display_name}?</h2>
+          <p className="mt-2 text-[14px] leading-[22px] text-ink-2">
+            They are signed out at once and cannot sign in until you restore access. Their documents, chats and audit history stay as they are, and this action is written to the audit log.
+          </p>
+          <div className="mt-4">
+            <Field label="Reason (optional)" htmlFor="pause-reason" hint="Recorded in the audit log, up to 200 characters.">
+              <Input id="pause-reason" value={reason} maxLength={200} onChange={(event) => setReason(event.target.value)} />
+            </Field>
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPausing(null)} disabled={pauseBusy}>Cancel</Button>
+            <Button variant="danger" loading={pauseBusy} onClick={() => void confirmPause()}>Pause access</Button>
+          </div>
+        </div>
+      </Modal>
     </Page>
   );
 }

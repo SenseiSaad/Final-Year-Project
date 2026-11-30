@@ -21,6 +21,7 @@ type Settings = {
   expected_size: number | null;
   is_protected: boolean;
   can_manage: boolean;
+  company_code: string | null;
 };
 
 /* The workspace's own details. Everyone can read them; the Owner edits them and can delete the workspace. */
@@ -36,6 +37,31 @@ export function WorkspaceCard() {
       <Details settings={data} onSaved={reload} />
       {data.can_manage && !data.is_protected && <DangerZone settings={data} />}
     </>
+  );
+}
+
+/* The code other companies type to share a document with this one */
+function CompanyCode({ code }: { code: string }) {
+  const { notify } = useToast();
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[12px] border border-line-strong p-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-medium">Company code</p>
+        <p className="mt-0.5 text-[13px] leading-[20px] text-ink-3">Give this to another company so they can share a document with yours. It identifies the company only; it grants no access by itself.</p>
+      </div>
+      <code className="rounded-[8px] bg-raised px-3 py-1.5 font-mono text-[15px] tracking-wide" aria-label={`Company code ${code}`}>
+        {code}
+      </code>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => {
+          void navigator.clipboard?.writeText(code).then(() => notify("Company code copied"));
+        }}
+      >
+        Copy
+      </Button>
+    </div>
   );
 }
 
@@ -68,6 +94,7 @@ function Details({ settings, onSaved }: { settings: Settings; onSaved: () => voi
     <Card className="p-5 sm:p-6">
       <h2 className="text-[16px] font-medium">{settings.kind === "organization" ? "Organization" : "Workspace"}</h2>
       <p className="mt-1 text-[14px] leading-[22px] text-ink-2">{editable ? "Shown to everyone in the workspace. Only the Owner can change it." : "Only the Owner can change these details."}</p>
+      {settings.company_code && <CompanyCode code={settings.company_code} />}
       <form onSubmit={save} className="mt-6 grid gap-5">
         <Field htmlFor="ws-name" label={settings.kind === "organization" ? "Organization name" : "Workspace name"}>
           <Input id="ws-name" value={form.name} onChange={set("name")} disabled={!editable} />

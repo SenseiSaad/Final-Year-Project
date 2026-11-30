@@ -28,3 +28,12 @@ def find_recipient(email, document):
         .select_related("workspace")
         .first()
     )
+
+
+def find_recipient_by_code(code, email, document):
+    """The person who receives a share addressed to a company code: the named person if an email is given and they belong
+    to that company, otherwise that company's Owner. None when the code, the person or the Owner does not exist."""
+    people = Membership.objects.filter(workspace__company_code=code, status=Membership.Status.ACTIVE).exclude(workspace_id=document.workspace_id).select_related("workspace")
+    if email:
+        return people.filter(user__username__iexact=email).first()
+    return people.filter(role__code="owner").first()

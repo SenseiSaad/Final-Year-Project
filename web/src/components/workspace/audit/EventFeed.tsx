@@ -113,7 +113,9 @@ function EventRow({ event, showActor, broken }: { event: AuditEventItem; showAct
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const summary = eventSummary(event);
-  const entries = Object.entries(event.details);
+  const { ip, device, ...rest } = event.details as Record<string, unknown>;
+  const entries = Object.entries(rest);
+  const where = [typeof ip === "string" ? ip : "", typeof device === "string" ? device : ""].filter(Boolean).join(" · ");
 
   return (
     <li data-row data-seq={event.sequence} className={cn("border-b border-line transition-colors duration-300 last:border-b-0", broken && "bg-danger-soft")}>
@@ -175,6 +177,7 @@ function EventRow({ event, showActor, broken }: { event: AuditEventItem; showAct
               )}
             </Row>
             <Row label="Time">{formatDateTime(event.timestamp)}</Row>
+            <Row label="From">{where || "Not recorded"}</Row>
             <Row label="Details">
               {entries.length === 0 ? (
                 "None"

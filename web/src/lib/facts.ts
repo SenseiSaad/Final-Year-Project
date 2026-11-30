@@ -38,7 +38,8 @@ function loadTomlConfig(): Config {
 const config = loadTomlConfig();
 
 export const facts = {
-  maxFileMb: config.uploads?.max_file_mb ?? 50,
+  // Vercel functions accept at most about 4.5 MB per request, so a Vercel-hosted API sets DOCUTRUST_MAX_FILE_MB=4
+  maxFileMb: Number(process.env.DOCUTRUST_MAX_FILE_MB) || (config.uploads?.max_file_mb ?? 50),
   maxFailedLogins: config.auth?.max_failed_logins ?? 5,
   lockoutMinutes: config.auth?.lockout_minutes ?? 15,
   topK: config.rag?.top_k ?? 4,

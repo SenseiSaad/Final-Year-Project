@@ -1,11 +1,11 @@
+# Runtime packages for the API (Vercel installs this file). Development and the legacy app add more: requirements-dev.txt
 Django>=5.2,<5.3
-streamlit
-ollama
 pypdf
 python-docx
 rank_bm25
 numpy
 bcrypt
 qrcode[pil]
-pytest
-pytest-django
+psycopg[binary]>=3.2
+whitenoise>=6.7
+gunicorn>=23

@@ -51,7 +51,7 @@ def max_upload_bytes():
 
 
 def _size_message(limit):
-    return f"The file is larger than the {limit / (1024 * 1024):g} MB limit."
+    return f"The file is larger than the {limit / (1024 * 1024):.1f} MB limit.".replace(".0 MB", " MB")
 
 
 def store_document(*, actor, uploaded_file, title, department, access_mode, grants):
@@ -256,6 +256,12 @@ def prepare_ask(actor, question, provider, model):
         "model": model,
         "sources": [{"document_id": c.document_id, "title": c.document.title} for c in sources],
     }
+    if sources and providers._config(provider)["kind"] == "cloud":
+        # The passages are about to leave the server: record that, separately from the question itself
+        append_audit(actor, "ai.cloud_send", "chat", "", {
+            "task": "doc_qa", "provider": provider, "model": model,
+            "characters": sum(len(c.text) for c in sources) + len(question), "documents": len({c.document_id for c in sources}),
+        })
     return sources, audit
 
 

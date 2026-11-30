@@ -11,8 +11,20 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.db import connection, models, transaction
 from django.utils import timezone
+
+
+COMPANY_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0, O, 1, I or L, so a code is easy to read out
+
+
+def new_company_code():
+    import secrets
+
+    while True:
+        code = "DT-" + "".join(secrets.choice(COMPANY_CODE_ALPHABET) for _ in range(6))
+        if not Workspace.objects.filter(company_code=code).exists():
+            return code
 
 
 class Workspace(models.Model):
@@ -31,7 +43,18 @@ class Workspace(models.Model):
     ai_provider = models.CharField(max_length=20, blank=True)
     ai_model = models.CharField(max_length=120, blank=True)
     allow_cloud = models.BooleanField(default=True)
+    # Model routing (see router.py): the trade-off to favour, and the tasks the Owner lets use a cloud model.
+    # Tasks that read stored documents can never be listed here.
+    # The code other companies use to share a document with this one (see shares.py)
+    company_code = models.CharField(max_length=12, unique=True, null=True, blank=True, editable=False)
+    ai_priority = models.CharField(max_length=10, default="balanced")
+    cloud_tasks = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self.company_code:
+            self.company_code = new_company_code()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -286,6 +309,8 @@ class TeamMessage(models.Model):
     sender_label = models.CharField(max_length=120)
     content = models.TextField(max_length=4000)
     created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edited_by_label = models.CharField(max_length=120, blank=True)
 
     class Meta:
         ordering = ["created_at", "id"]
@@ -325,6 +350,18 @@ class ImmutableAuditQuerySet(models.QuerySet):
         raise TypeError("Audit events are immutable.")
 
 
+AUDIT_LOCK_KEY = 20260101  # arbitrary application id for pg_advisory_xact_lock(int, int)
+
+
+def lock_audit_chain(workspace_id):
+    """Serialise writers of one workspace's audit chain. Must run inside a transaction."""
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        # The transaction-level lock is released on commit, so it also works through PgBouncer (Neon's pooler)
+        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [AUDIT_LOCK_KEY, int(workspace_id or 0) % 2147483647])
+
+
 class AuditEvent(models.Model):
     """Append-only audit record linked by a SHA-256 hash chain.
 
@@ -359,9 +396,10 @@ class AuditEvent(models.Model):
     def save(self, *args, **kwargs):
         if self.pk is not None:
             raise TypeError("Audit events are immutable.")
-        # SQLite runs transactions in IMMEDIATE mode (see settings), so two
-        # writers cannot be handed the same sequence number.
+        # SQLite runs transactions in IMMEDIATE mode (see settings); Postgres takes a per-chain advisory lock.
+        # Either way two writers cannot be handed the same sequence number.
         with transaction.atomic():
+            lock_audit_chain(self.workspace_id)
             previous = type(self).objects.filter(workspace_id=self.workspace_id).order_by("-sequence").first()
             self.sequence = (previous.sequence + 1) if previous else 1
             self.timestamp = timezone.now()
@@ -554,3 +592,12 @@ class DocumentShare(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class StoredFile(models.Model):
+    """A file kept in the database (see dbstorage.py). Only used when no disk or bucket is configured for uploads."""
+
+    name = models.CharField(max_length=500, unique=True)
+    content = models.BinaryField()
+    size = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)

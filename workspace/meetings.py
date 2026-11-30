@@ -251,10 +251,10 @@ def decide(messages, tz_info=None):
     return None
 
 
-def _post_notice(room, text):
+def _post_notice(room, text, label="Meeting assistant"):
     from .models import TeamMessage
 
-    return TeamMessage.objects.create(room=room, sender=None, sender_label="Meeting assistant", content=text)
+    return TeamMessage.objects.create(room=room, sender=None, sender_label=label, content=text)
 
 
 def watch_room(room, message):
@@ -262,13 +262,20 @@ def watch_room(room, message):
     from .models import TeamMessage
     from .policies import Actor
 
+    from . import roomai
+
     if not room.meeting_assistant or message.sender_id is None:
         return None
+    if roomai.wants_assistant(message):
+        return roomai.answer(room, message)
     recent = list(room.messages.order_by("-id")[:LOOKBACK + 1])[::-1]
     packed = [{"id": m.pk, "sender_id": m.sender_id, "text": m.content, "at": m.created_at} for m in recent]
     now = timezone.now()
+    # A model reads the room when one is available; otherwise the fixed rules below do
+    read = roomai.read_meeting(room, message)
+    cancelling = read["action"] == "cancel" if read else bool(CANCEL.search(message.content))
 
-    if CANCEL.search(message.content):
+    if cancelling:
         meeting = Meeting.objects.filter(room=room, cancelled_at=None, starts_at__gt=now).order_by("-created_at").first()
         if meeting is None:
             return None
@@ -280,7 +287,7 @@ def watch_room(room, message):
             send_mail(f"Cancelled: {meeting.title}", f"The meeting {meeting.title} on {when_text(meeting)} was cancelled.", None, [address], fail_silently=True)
         return _post_notice(room, f"Meeting cancelled: {meeting.title}, {when_text(meeting)}. Cancellation emails were sent." + ("" if removed else " The calendar event could not be removed automatically; please delete it by hand."))
 
-    decision = decide(packed)
+    decision = (read.get("decision") if read["action"] == "book" else None) if read else decide(packed)
     if decision is None or decision["starts"] <= now:
         return None
     if Meeting.objects.filter(room=room, starts_at=decision["starts"], cancelled_at=None).exists():
@@ -291,7 +298,7 @@ def watch_room(room, message):
     for named in people_in(decision["text"], room.workspace_id, proposer):
         people.setdefault(named["email"] or named["name"], named)
     participants = list(people.values())
-    meeting = Meeting(workspace_id=room.workspace_id, created_by=proposer, room=room, source="room", title=make_title(decision["text"], []) if make_title(decision["text"], []) != "Meeting" else f"Meeting in {room.name}",
+    meeting = Meeting(workspace_id=room.workspace_id, created_by=proposer, room=room, source="room", title=decision.get("title") or (make_title(decision["text"], []) if make_title(decision["text"], []) != "Meeting" else f"Meeting in {room.name}"),
                       starts_at=decision["starts"], participants=participants, reason=f"Agreed in the room {room.name}")
     meeting.calendar_status, meeting.calendar_link, meeting.calendar_event_id = calendar_event(meeting)
     meeting.save()

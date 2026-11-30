@@ -21,7 +21,7 @@ const steps = [
   {
     icon: MessageSquare,
     title: "Ask",
-    text: "Questions are answered only from passages the current role may open, by a Local, Gemini or Hosted model you pick.",
+    text: "Questions are answered only from passages the current role may open, by Gemini in the hosted beta or a model on your own server.",
   },
   {
     icon: SearchCheck,

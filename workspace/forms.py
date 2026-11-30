@@ -8,7 +8,7 @@ a mail client or document without markdown symbols.
 import re
 from datetime import date
 
-from . import providers
+from . import providers, router
 
 ORG = "Harbourline Logistics (Pvt.) Ltd."
 
@@ -301,13 +301,13 @@ def missing_required(template, values):
     return [label for key, label, req, _ in template["fields"] if req and not str(values.get(key, "")).strip()]
 
 
-def _extract(template, details, provider, model):
+def _extract(template, details, provider, model, actor=None):
     keys = [(k, label) for k, label, _r, _h in template["fields"] if k != "details"] + EXTRA_KEYS.get(template["id"], [])
     allowed = {k for k, _ in keys}
     prompt = "Keys:\n" + "\n".join(f"{k}: {label}" for k, label in keys) + f"\n\nRequest:\n{details}"
     found = {}
     try:
-        reply = providers.generate_text(provider, model, EXTRACT_SYSTEM, prompt, temperature=0)
+        reply, _decision = router.run(actor, "form_draft", EXTRACT_SYSTEM, prompt, provider, model, scan=details, temperature=0)
     except (providers.ProviderUnavailable, providers.ProviderFailure):
         return found, False
     for line in reply.splitlines():
@@ -319,11 +319,11 @@ def _extract(template, details, provider, model):
     return found, True
 
 
-def _polish(text, provider, model):
+def _polish(text, provider, model, actor=None):
     if len(text) < 12:
         return text
     try:
-        out = clean(providers.generate_text(provider, model, POLISH_SYSTEM, text, temperature=0.2))
+        out = clean(router.run(actor, "form_draft", POLISH_SYSTEM, text, provider, model, temperature=0.2)[0])
     except (providers.ProviderUnavailable, providers.ProviderFailure):
         return text
     words = {w for w in re.findall(r"[\w']{4,}", text.lower())}
@@ -334,12 +334,12 @@ def _polish(text, provider, model):
     return text
 
 
-def generate(persona, template, values, provider, model, details=""):
+def generate(persona, template, values, provider, model, details="", actor=None):
     """Return (text, used_model). The layout is always filled by code; the model only extracts and polishes wording."""
     facts = {**profile_facts(persona), **{k: str(v).strip() for k, v in values.items() if str(v).strip()}}
     used = False
     if details:
-        found, used = _extract(template, details, provider, model)
+        found, used = _extract(template, details, provider, model, actor)
         for key, value in found.items():
             facts.setdefault(key, value)
     if details:
@@ -355,7 +355,7 @@ def generate(persona, template, values, provider, model, details=""):
         facts.setdefault("body", about)
     to_polish = [k for k in POLISH_KEYS if k in facts] + (["body"] if template["id"] == "general_letter" else [])
     for key in to_polish:
-        polished = _polish(facts[key], provider, model)
+        polished = _polish(facts[key], provider, model, actor)
         used = used or polished != facts[key]
         facts[key] = polished
     return clean(fill(template["layout"], facts)), used

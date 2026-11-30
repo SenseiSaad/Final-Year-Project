@@ -68,7 +68,7 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   const [activeId, setActiveId] = useState<number | null>(null);
   const [view, setView] = useState<"list" | "chat">("chat");
-  // Pinned keeps the history beside the chat. Otherwise it slides over the chat while the pointer is near it, then folds away.
+  // The history opens beside the chat only when the button is clicked, and stays that way until clicked again.
   const [listOpen, setListOpen] = useState(() => {
     try {
       return window.localStorage.getItem("docutrust.chat-pin") === "open";
@@ -76,8 +76,6 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
       return false;
     }
   });
-  const [peek, setPeek] = useState(false);
-  const peekTimer = useRef<number | null>(null);
   const [paneKey, setPaneKey] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conv, setConv] = useState<{ loading: boolean; error: string | null }>({ loading: false, error: null });
@@ -153,23 +151,7 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
     void loadConversation(id);
   }
 
-  function showHistory() {
-    if (peekTimer.current) window.clearTimeout(peekTimer.current);
-    peekTimer.current = null;
-    setPeek(true);
-  }
-
-  function foldHistory() {
-    if (peekTimer.current) window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(false), 2000);
-  }
-
-  useEffect(
-    () => () => {
-      if (peekTimer.current) window.clearTimeout(peekTimer.current);
-    },
-    [],
-  );
+  const shown = listOpen;
 
   function toggleList() {
     setListOpen((open) => {
@@ -268,7 +250,6 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   return (
     <div className={cn("absolute inset-0 grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]", listOpen ? "lg:grid-cols-[288px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]")}>
-      {!listOpen && <div aria-hidden="true" className="absolute inset-y-0 left-0 z-20 hidden w-4 border-r border-line lg:block" onMouseEnter={showHistory} onMouseLeave={foldHistory} />}
       <Coachmark
         id="chat-ask"
         target='[data-tip="composer"]'
@@ -279,15 +260,10 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
       />
       <aside
         aria-label="Conversations"
-        onMouseEnter={showHistory}
-        onMouseLeave={foldHistory}
-        onFocus={showHistory}
-        onBlur={foldHistory}
         className={cn(
           "min-h-0 min-w-0 flex-col border-line lg:flex lg:border-r",
           view === "list" ? "flex" : "hidden",
-          !listOpen && "lg:absolute lg:inset-y-0 lg:left-0 lg:z-30 lg:w-[288px] lg:bg-surface lg:transition-transform lg:duration-300 lg:ease-[var(--ease-soft)]",
-          !listOpen && (peek ? "lg:translate-x-0 lg:shadow-window" : "lg:pointer-events-none lg:-translate-x-full"),
+          !listOpen && "lg:hidden",
         )}
       >
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
@@ -336,14 +312,12 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
             variant="ghost"
             size="icon"
             className="hidden lg:inline-flex"
-            aria-label={listOpen ? "Unpin conversations" : "Pin conversations open"}
-            title={listOpen ? "Unpin conversations. They fold away when you move off them." : "Conversations open when you move the pointer to the left edge. Click to keep them open."}
-            aria-expanded={listOpen || peek}
-            onMouseEnter={listOpen ? undefined : showHistory}
-            onMouseLeave={listOpen ? undefined : foldHistory}
+            aria-label={shown ? "Hide conversations" : "Show conversations"}
+            title={shown ? "Hide conversations" : "Show conversations"}
+            aria-expanded={shown}
             onClick={toggleList}
           >
-            {listOpen ? <PanelLeftClose className="size-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="size-[18px]" strokeWidth={1.5} />}
+            {shown ? <PanelLeftClose className="size-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="size-[18px]" strokeWidth={1.5} />}
           </Button>
           <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium">{title}</h2>
           {activeId !== null && (

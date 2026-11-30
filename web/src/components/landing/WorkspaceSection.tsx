@@ -32,7 +32,7 @@ const views: { id: string; icon: LucideIcon; label: string; summary: string; lin
     label: "AI chat",
     summary: "Conversations are saved per person. Each answer cites the passages it used, and a question with no permitted source is refused.",
     lines: [
-      { tag: "Models", text: "Pick Local, Gemini or Hosted per question; cloud choices ask for confirmation first." },
+      { tag: "Models", text: "Auto picks the model for each job: Gemini in the hosted beta, your own server in private mode." },
       { tag: "Sources", text: "Expand a citation to read the exact passage and page." },
       { tag: "History", text: "New chat, reopen or delete earlier conversations." },
     ],

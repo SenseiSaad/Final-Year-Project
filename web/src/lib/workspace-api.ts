@@ -253,9 +253,9 @@ export type Capabilities = {
   manage_announcements: boolean;
 };
 export type ProviderInfo = {
-  id: "local" | "gemini" | "hosted";
+  id: "auto" | "local" | "gemini" | "hosted";
   label: string;
-  kind: "local" | "cloud";
+  kind: "auto" | "local" | "cloud";
   external: boolean;
   status: string;
   available: boolean;
@@ -263,7 +263,7 @@ export type ProviderInfo = {
   models: string[];
   default_model: string;
 };
-export type ModelCatalog = { providers: ProviderInfo[]; selected: { provider: string; model: string } };
+export type ModelCatalog = { providers: ProviderInfo[]; selected: { provider: string; model: string }; mode?: "private" | "cloud" };
 export type Bootstrap = {
   user: {
     id: number;
@@ -279,7 +279,7 @@ export type Bootstrap = {
   permission_catalog: { key: string; label: string; description: string }[];
   models: ModelCatalog;
   limits: { max_upload_bytes: number; extensions: string[] };
-  workspace: { id: number; name: string };
+  workspace: { id: number; name: string; code: string | null };
 };
 export type DocumentItem = {
   id: number;
@@ -335,7 +335,18 @@ export type Room = {
   created_by: string;
   can_manage: boolean;
 };
-export type RoomMessage = { id: number; sender: string; sender_id: number | null; content: string; created_at: string };
+export type RoleRef = { code: string; name: string; rank?: number };
+export type RoomMessage = {
+  id: number;
+  sender: string;
+  sender_id: number | null;
+  role: RoleRef | null;
+  content: string;
+  created_at: string;
+  edited_at: string | null;
+  edited_by: string | null;
+  can_edit: boolean;
+};
 export type AuditEventItem = {
   sequence: number;
   timestamp: string;

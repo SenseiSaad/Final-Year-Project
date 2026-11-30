@@ -318,6 +318,28 @@ class Command(BaseCommand):
         ck("a team message with a card number is refused", s == 422 and "payment card" in d["error"])
         s, d = run.call(owner_b, "post", f"rooms/{rooms_b['rooms'][0]['id']}/messages/", {"content": "Lunch at 1pm, invoice 20260451 is paid"})
         ck("an ordinary team message still goes through", s == 201)
+        # Editing messages, and the role shown beside each sender
+        room_b_id = rooms_b["rooms"][0]["id"]
+        edit_url = lambda mid: f"rooms/{room_b_id}/messages/{mid}/"
+        s, d = run.call(member_b, "post", f"rooms/{room_b_id}/messages/", {"content": "meeting at 3pm teh budget"})
+        mid = d["message"]["id"]
+        ck("a message carries its sender's role", s == 201 and d["message"]["role"]["code"] == "member" and d["message"]["can_edit"] is True)
+        s, d = run.call(member_b, "patch", edit_url(mid), {"content": "meeting at 3pm, the budget"})
+        ck("people can edit their own message", s == 200 and d["message"]["content"] == "meeting at 3pm, the budget" and d["message"]["edited_at"])
+        s, own = run.call(owner_b, "post", f"rooms/{room_b_id}/messages/", {"content": "Owner announcement"})
+        oid = own["message"]["id"]
+        ck("the Owner's message shows the Owner role", own["message"]["role"]["code"] == "owner")
+        ck("a member cannot edit someone else's message", run.call(member_b, "patch", edit_url(oid), {"content": "hacked"})[0] == 403)
+        s, seen = run.call(member_b, "get", f"rooms/{room_b_id}/messages/?after={oid}")
+        ck("a member is told they cannot edit others' messages", next((m["can_edit"] for m in run.call(member_b, "get", f"rooms/{room_b_id}/messages/")[1]["messages"] if m["id"] == oid), None) is False)
+        s, d = run.call(owner_b, "patch", edit_url(mid), {"content": "meeting at 3pm, the budget review"})
+        ck("the Owner can edit a member's message", s == 200 and d["message"]["edited_by"] == own["message"]["sender"])
+        ck("an edit with a card number is refused", run.call(member_b, "patch", edit_url(mid), {"content": "card 4111 1111 1111 1111"})[0] == 422)
+        ck("a message in another room's id space is not found", run.call(owner_b, "patch", f"rooms/{room_b_id}/messages/99999999/", {"content": "x"})[0] == 404)
+        s, d = run.call(member_b, "get", f"rooms/{room_b_id}/messages/?after={oid}&edited_since=2020-01-01T00:00:00Z")
+        ck("other people's screens can pick up an edit", s == 200 and any(m["id"] == mid and m["edited_at"] for m in d.get("edited", [])))
+        edits = AuditEvent.objects.filter(workspace=wb, event_type="team.message.edit")
+        ck("edits are audited with who edited whose message but not the text", edits.count() == 2 and any(e.details["by_other"] for e in edits) and "review" not in json.dumps([e.details for e in edits]))
         # Attendance strikes and freezing
         from datetime import datetime as _dt, timezone as _tzm
         mb = Membership.objects.get(workspace=wb, email=TAG + "member_b@example.com")
@@ -353,12 +375,24 @@ class Command(BaseCommand):
         s, d = run.call(owner_b, "patch", "ai-settings/", {"allow_cloud": False})
         ck("cloud models can be turned off", s == 200 and d["allow_cloud"] is False)
         s, boot = run.call(owner_b, "get", "bootstrap/")
-        ck("the model list then offers only local models", s == 200 and boot["models"]["providers"] and all(p["kind"] == "local" for p in boot["models"]["providers"]))
+        ck("the model list then offers only local models", s == 200 and boot["models"]["providers"] and all(p["kind"] in ("local", "auto") for p in boot["models"]["providers"]) and boot["models"]["providers"][0]["id"] == "auto")
         s, d = run.call(owner_b, "post", f"chats/{th_b.pk}/messages/", {"question": "hello there friend", "provider": "gemini"})
-        ck("asking a cloud model is refused while cloud is off", s == 403 and "Cloud models are turned off" in d["error"])
+        ck("asking a cloud model is refused while cloud is off", s == 403 and "workspace server only" in d["error"])
         ck("a cloud default cannot be chosen while cloud is off", run.call(owner_b, "patch", "ai-settings/", {"provider": "gemini"})[0] == 400)
         s, d = run.call(owner_b, "patch", "ai-settings/", {"allow_cloud": True, "provider": "local"})
         ck("the default provider can be set", s == 200 and d["provider"] == "local")
+        # Model routing: documents never go to a cloud model, even when the Owner allows cloud and the person picks one
+        s, d = run.call(owner_b, "post", f"chats/{th_b.pk}/messages/", {"question": "hello there friend", "provider": "gemini"})
+        ck("a question about documents cannot be sent to a cloud model, even with cloud on", s == 403 and "workspace server only" in d["error"])
+        ck("the refused attempt is audited", AuditEvent.objects.filter(workspace=wb, event_type="ai.cloud_blocked").exists())
+        s, d = run.call(owner_b, "patch", "ai-settings/", {"cloud_tasks": ["doc_qa"]})
+        ck("the Owner cannot allow cloud models for document questions", s == 400)
+        s, d = run.call(owner_b, "patch", "ai-settings/", {"cloud_tasks": ["form_draft"], "priority": "speed"})
+        ck("the Owner can allow a typed-text task and set the priority", s == 200 and d["cloud_tasks"] == ["form_draft"] and d["priority"] == "speed")
+        ck("an unknown priority is refused", run.call(owner_b, "patch", "ai-settings/", {"priority": "yolo"})[0] == 400)
+        s, d = run.call(owner_b, "post", "ai-settings/preview/", {"task": "form_draft", "text": "email ali@example.com about his salary"})
+        ck("text with an email address stays on the server", s == 200 and d["cloud"] is False and "an email address" in d["found"])
+        run.call(owner_b, "patch", "ai-settings/", {"cloud_tasks": [], "priority": "balanced"})
         ck("an unknown provider is refused", run.call(owner_b, "patch", "ai-settings/", {"provider": "skynet"})[0] == 400)
         ck("AI settings changes are audited", AuditEvent.objects.filter(workspace=wb, event_type="ai.settings.update").count() >= 2)
         # Document versions
@@ -415,6 +449,19 @@ class Command(BaseCommand):
         s, d = run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": (_d.date.today() + _d.timedelta(days=1)).isoformat()})
         DocumentShare.objects.filter(pk=d["share"]["id"]).update(expires_at=_d.datetime.now(_d.timezone.utc) - _d.timedelta(hours=1))
         ck("an expired share stops working", run.call(owner_b, "get", "shared/")[1]["documents"] == [] and owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 404)
+        # Sharing with a company by its code
+        DocumentShare.objects.filter(document_id=doc_id).update(revoked_at=_d.datetime.now(_d.timezone.utc))
+        ck("every workspace has its own company code", wb.company_code and wb.company_code != Workspace.objects.get(name=TAG + "A").company_code)
+        ck("an unknown company code is refused", run.call(owner, "post", share_url, {"company_code": "DT-NOPE00"})[0] == 400)
+        ck("a company cannot share to its own code", run.call(owner, "post", share_url, {"company_code": Workspace.objects.get(name=TAG + "A").company_code})[0] == 400)
+        ck("a code with the wrong person's email is refused", run.call(owner, "post", share_url, {"company_code": wb.company_code, "email": TAG + "owner_a@example.com"})[0] == 400)
+        s, d = run.call(owner, "post", share_url, {"company_code": wb.company_code.lower()})
+        ck("a company code alone shares with that company's Owner", s == 201 and d["share"]["company_code"] == wb.company_code and d["share"]["recipient"] == "Owner B")
+        ck("the Owner of that company sees it", doc_id in {x["id"] for x in run.call(owner_b, "get", "shared/")[1]["documents"]})
+        run.call(owner, "delete", f"documents/{doc_id}/shares/{d['share']['id']}/")
+        s, d = run.call(owner, "post", share_url, {"company_code": wb.company_code, "email": TAG + "member_b@example.com"})
+        ck("a code with a person's email shares with that person", s == 201 and d["share"]["recipient"] != "Owner B")
+        run.call(owner, "delete", f"documents/{doc_id}/shares/{d['share']['id']}/")
         # The room meeting assistant
         from workspace.models import TeamMessage
         s, r = run.call(owner_b, "post", "rooms/", {"name": "zz_test_planning", "scope": "workspace", "meeting_assistant": True})

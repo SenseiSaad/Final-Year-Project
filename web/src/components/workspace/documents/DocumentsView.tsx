@@ -157,6 +157,8 @@ function Library({ boot }: { boot: Bootstrap }) {
       setFresh((previous) => new Set(previous).add(doc.id));
       library.setData((previous) => [doc, ...(previous ?? []).filter((item) => item.id !== doc.id)]);
       library.reload();
+      // Open it straight away so it can be viewed, downloaded or shared
+      setSelectedId(doc.id);
     },
     [library],
   );

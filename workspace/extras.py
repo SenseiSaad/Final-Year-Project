@@ -8,7 +8,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
 
-from . import forms, providers, strikes
+from . import forms, providers, router, strikes
 from .audit import append_audit
 from .hierarchy import is_full_access, visible_member_ids
 from .models import AIMessage, AIThread, AttendanceRecord, Membership, Note, WorkspaceDocument
@@ -16,7 +16,11 @@ from .models import AIMessage, AIThread, AttendanceRecord, Membership, Note, Wor
 
 def draft_in_thread(actor, thread, question, template, provider, model):
     """Answer a chat request for a form or letter with a finished draft (no document search)."""
-    text, used_model = forms.generate(actor.persona, template, {}, provider, model, details=question)
+    text, used_model = forms.generate(actor.persona, template, {}, provider, model, details=question, actor=actor)
+    if used_model:
+        # Record where the wording was done, not "auto"
+        shown = router.decide(actor.persona.workspace, "form_draft", question, provider, model)
+        provider, model = shown.provider, shown.model
     with transaction.atomic():
         first = not thread.messages.exists()
         user_message = AIMessage.objects.create(thread=thread, kind=AIMessage.Kind.USER, content=question)
@@ -53,10 +57,10 @@ def register(api, ApiError, body, text_field, fetch):
         if missing:
             raise ApiError("Fill in: " + ", ".join(missing) + ".")
         try:
-            provider, model, _info = providers.resolve_selection(payload.get("provider"), payload.get("model"))
+            provider, model = router.normalize(payload.get("provider"), payload.get("model"))
         except ValueError as exc:
             raise ApiError(str(exc)) from None
-        text, used_model = forms.generate(actor.persona, template, values, provider, model)
+        text, used_model = forms.generate(actor.persona, template, values, provider, model, actor=actor)
         append_audit(actor, "form.generate", "form", "", {"template": template["id"], "ai": used_model})
         return {"title": template["name"], "text": text, "ai": used_model}
 

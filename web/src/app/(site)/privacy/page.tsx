@@ -130,20 +130,25 @@ export default function PrivacyPage() {
         organisation can check its own records, and it is designed so that changes are detectable.
       </p>
 
-      <h2 id="cloud">Optional cloud chat</h2>
+      <h2 id="cloud">Cloud models and the beta</h2>
       <p>
-        An administrator can switch the chat step to Google Gemini. While this is on, each question and the passages
-        found for it are sent to Google to write the answer, under Google&apos;s own terms and privacy policy. Whether
-        Google stores or uses this data depends on the Google Cloud plan or API tier the administrator has chosen;
-        free tiers may use submitted data to improve Google&apos;s models. Administrators handling sensitive documents
-        should use a paid API tier or keep chat on the local model. The workspace shows a notice on every screen while
-        cloud chat is active. Search indexing always stays on the local machine.
+        The hosted beta uses Google Gemini for every AI job: answering questions about documents, drafting forms and
+        letters, and reading team rooms where someone switched the AI assistant on. For a document question, the
+        question and the passages found for it are sent to Google to write the answer. For a room with the assistant
+        on, recent messages from that room are sent as they arrive, so it can book meetings people agree on and
+        answer when someone types @assistant. Do not use real confidential data during the beta.
       </p>
       <p>
-        An administrator may also connect a Hosted provider, meaning any service that implements the OpenAI chat API.
-        While it is on, the question and the passages retrieved for it are sent to that provider under its terms. The
-        same responsibility applies: the administrator must have the right to send that data and must choose a
-        provider and plan that suit it.
+        Every send is recorded in the activity ledger with the task, the provider and the length, never the text. An
+        administrator can turn cloud models off for the whole workspace, or choose privacy first. Google&apos;s own
+        terms apply to what it receives, and free API tiers may use submitted data to improve Google&apos;s models, so
+        administrators should use a paid tier. Messages that contain a password, key or card number are blocked before
+        they are saved or sent.
+      </p>
+      <p>
+        Organisations that run the software themselves can use private mode, where questions about stored documents
+        are answered only by a model on their own server and nothing from a document is sent to a cloud provider.
+        Search indexing always stays on the server that runs the software.
       </p>
 
       <h2 id="rights">Your rights</h2>

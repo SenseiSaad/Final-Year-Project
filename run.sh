@@ -8,10 +8,10 @@ if [ ! -d ".venv" ]; then
   echo "Creating Python virtual environment (.venv)..."
   python3 -m venv .venv
   if command -v uv >/dev/null 2>&1; then
-    uv pip install --python .venv/bin/python -r requirements.txt
+    uv pip install --python .venv/bin/python -r requirements-dev.txt
   else
     .venv/bin/pip install --upgrade pip
-    .venv/bin/pip install -r requirements.txt
+    .venv/bin/pip install -r requirements-dev.txt
   fi
 fi
 

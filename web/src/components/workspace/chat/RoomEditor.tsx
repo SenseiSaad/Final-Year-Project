@@ -123,9 +123,11 @@ function RoomForm({ room, onClose, onSaved, onDeleted }: { room: Room | null; on
           <label className="flex items-start gap-3 rounded-[10px] border border-line-strong p-3 text-[14px]">
             <input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
             <span>
-              <span className="block font-medium">Meeting assistant</span>
+              <span className="block font-medium">AI assistant</span>
               <span className="mt-0.5 block text-[13px] leading-[20px] text-ink-3">
-                Reads the messages in this room. When people agree on a day and time for a meeting, it adds it to the calendar if one is connected, emails the people involved and says so in the room. It uses fixed rules on this server; no message goes to an AI model or any outside service except the email and the calendar entry.
+                {boot?.models.mode === "cloud"
+                  ? "Reads this room as messages arrive, using Google Gemini. When people agree on a day and time it books the meeting, adds it to the calendar if one is connected and emails everyone. Anyone can type @ai (or @docutrust_ai) to ask a question, get a summary, action items, a translation or a draft, or say take notes to save private notes. While this is on, recent messages from this room are sent to Gemini, and each send is logged."
+                  : "Reads the messages in this room. When people agree on a day and time for a meeting, it adds it to the calendar if one is connected, emails the people involved and says so in the room. It uses fixed rules on this server; no message goes to an AI model unless an Owner allows a cloud model for team rooms in AI settings."}
               </span>
             </span>
           </label>

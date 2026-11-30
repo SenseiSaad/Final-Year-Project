@@ -1,10 +1,10 @@
 "use client";
 
 import gsap from "gsap";
-import { ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
@@ -15,7 +15,7 @@ import { Card, EmptyState, ErrorNote, Page, PageHeader, Skeleton } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
 import { CopyButton } from "./CopyButton";
 import { EventFeed } from "./EventFeed";
-import { PeopleTable } from "./PeopleTable";
+import { PeopleList } from "./PeopleList";
 
 type Verify = { valid: boolean; events_checked: number; first_invalid_sequence: number | null; head_hash: string };
 type Summary = { people: AuditPerson[]; total_events: number; head_hash: string | null };
@@ -27,19 +27,24 @@ const filters = [
   { value: "document.", label: "Documents" },
   { value: "team.", label: "Team chat" },
   { value: "department.", label: "Departments" },
-  { value: "member.", label: "People" },
+  { value: "auth.", label: "Sign-ins and passwords" },
+  { value: "member.", label: "People and access" },
+  { value: "invite.", label: "Invitations" },
+  { value: "moderation.", label: "Moderation" },
+  { value: "attendance.", label: "Attendance" },
+  { value: "meeting.", label: "Meetings" },
   { value: "role.", label: "Roles" },
   { value: "audit.", label: "Audit access" },
 ];
 
-const description = "Every action in the workspace is written to a hash chain. Verify it to recompute each hash and confirm nothing was changed.";
+const description = "Who did what, when and from where. Every action is written to a tamper-evident chain you can verify.";
 
 export function AuditView() {
   const { boot } = useWorkspace();
   if (!boot) {
     return (
       <Page>
-        <PageHeader title="Audit log" description={description} />
+        <PageHeader title="Activity" description={description} />
         <Card className="mt-8 p-2" aria-busy="true">
           <Skeleton className="h-20" />
         </Card>
@@ -49,7 +54,7 @@ export function AuditView() {
   if (!boot.capabilities.view_audit) {
     return (
       <Page>
-        <PageHeader title="Audit log" />
+        <PageHeader title="Activity" />
         <Card className="mt-8">
           <EmptyState icon={ShieldAlert} title="The audit log is restricted" text="Your role does not hold the audit permission." />
         </Card>
@@ -61,7 +66,6 @@ export function AuditView() {
 
 function Ledger() {
   const { request } = useWorkspace();
-  const reduced = useReducedMotion();
   const [version, setVersion] = useState(0);
   const [person, setPerson] = useState<AuditPerson | null>(null);
   const [type, setType] = useState("");
@@ -146,12 +150,11 @@ function Ledger() {
     }
   }
 
-  function openPerson(next: AuditPerson) {
+  function openPerson(next: AuditPerson | null) {
     setPerson(next);
     setOutcome(null);
     requestAnimationFrame(() => {
       headingRef.current?.focus({ preventScroll: true });
-      headingRef.current?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
     });
   }
 
@@ -161,7 +164,7 @@ function Ledger() {
 
   return (
     <Page>
-      <PageHeader title="Audit log" description={description} />
+      <PageHeader title="Activity" description={description} />
 
       <Card className="mt-8 p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
@@ -228,48 +231,42 @@ function Ledger() {
         )}
       </Card>
 
-      <section aria-labelledby="audit-people" className="mt-10">
-        <h2 id="audit-people" className="text-[16px] font-medium">
-          People
-        </h2>
-        <p className="mb-3 mt-1 text-[14px] text-ink-2">Select a person to see only their entries.</p>
-        {summary.error && <ErrorNote message={summary.error} onRetry={summary.reload} />}
-        {summary.loading && !summary.data && (
-          <Card className="grid gap-1 p-2" aria-busy="true" aria-label="Loading people">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-14" />
-            ))}
-          </Card>
-        )}
-        {summary.data && <PeopleTable people={summary.data.people} selectedId={person?.id ?? null} onOpen={openPerson} />}
-      </section>
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="lg:sticky lg:top-6">
+          {summary.error && <ErrorNote message={summary.error} onRetry={summary.reload} />}
+          {summary.loading && !summary.data && (
+            <Card className="grid gap-1 p-2" aria-busy="true" aria-label="Loading people">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-14" />
+              ))}
+            </Card>
+          )}
+          {summary.data && <PeopleList people={summary.data.people} total={total} selectedId={person?.id ?? null} onSelect={openPerson} />}
+        </div>
 
-      <section ref={ledgerRef} aria-labelledby="audit-events" className="mt-10">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="audit-events" ref={headingRef} tabIndex={-1} className="rounded-[6px] text-[16px] font-medium">
-              {person ? `Entries by ${person.display_name}` : "Entries"}
+        <section ref={ledgerRef} aria-labelledby="audit-events" className="min-w-0">
+          <div className="mb-4">
+            <h2 id="audit-events" ref={headingRef} tabIndex={-1} className="rounded-[6px] text-[18px] font-medium">
+              {person ? person.display_name : "Everyone"}
             </h2>
+            <p className="mt-1 text-[14px] text-ink-2">
+              {person ? (
+                <>
+                  {person.role.name} · {person.department?.name ?? "No department"}
+                  {person.status !== "active" && ` · ${person.status === "frozen" ? "Frozen" : "Access paused"}`} · {person.searches} searches, {person.uploads} uploads, {person.shares} shares
+                </>
+              ) : (
+                "Select a person on the left to see only what they did. Select an entry to see when, where and the full details."
+              )}
+            </p>
             {person && (
-              <p className="mt-1 text-[14px] text-ink-2">
-                {person.role.name} · {person.department?.name ?? "No department"} · {person.searches} searches, {person.uploads} uploads, {person.shares} shares
+              <p className="mt-1 text-[13px] text-ink-3">
+                Pause or restore access from <Link href="/workspace/members" className="underline underline-offset-2 hover:text-ink">Members</Link>. Opening a timeline is recorded.
               </p>
             )}
           </div>
-          {person ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setPerson(null);
-                setOutcome(null);
-              }}
-            >
-              <X className="size-4" strokeWidth={1.5} />
-              Show all entries
-            </Button>
-          ) : (
-            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+          {!person && (
+            <div className="mb-4 flex flex-wrap items-end gap-2">
               <div className="w-full sm:w-52">
                 <label htmlFor="audit-type" className="sr-only">
                   Filter entries by type
@@ -314,15 +311,15 @@ function Ledger() {
               </Button>
             </div>
           )}
-        </div>
-        {exportError && <div className="mb-3"><ErrorNote message={exportError} /></div>}
-        {/* A person's timeline is not reloaded after a verification: opening it is itself an audit event */}
-        {person ? (
-          <EventFeed key={`person-${person.id}`} path={`/audit/users/${person.id}/`} showActor={false} version={0} brokenSequence={broken} />
-        ) : (
-          <EventFeed key={`filter-${query}`} path="/audit/" query={query} showActor version={version} brokenSequence={broken} />
-        )}
-      </section>
+          {exportError && <div className="mb-3"><ErrorNote message={exportError} /></div>}
+          {/* A person's timeline is not reloaded after a verification: opening it is itself an audit event */}
+          {person ? (
+            <EventFeed key={`person-${person.id}`} path={`/audit/users/${person.id}/`} showActor={false} version={0} brokenSequence={broken} />
+          ) : (
+            <EventFeed key={`filter-${query}`} path="/audit/" query={query} showActor version={version} brokenSequence={broken} />
+          )}
+        </section>
+      </div>
     </Page>
   );
 }

@@ -228,8 +228,24 @@ def _hosted_url(base_url):
     return base_url + ("/chat/completions" if base_url.endswith("/v1") else "/v1/chat/completions")
 
 
+def ai_mode():
+    """"private": stored documents only ever reach a model the company runs. "cloud" (the beta setting, and the default
+    on Vercel where no local model can run): Gemini handles every job, local models are used only when installed."""
+    mode = os.environ.get("DOCUTRUST_AI_MODE", "").strip().lower()
+    if mode not in ("private", "cloud"):
+        mode = "cloud" if os.environ.get("VERCEL") else "private"
+    return mode
+
+
+def _documents_stay_local(provider):
+    """In private mode passages come from stored files, so only a model the company runs may read them."""
+    if ai_mode() == "private" and _config(provider)["kind"] != "local":
+        raise ProviderUnavailable(provider, "Document passages are only sent to the local model.")
+
+
 def generate_answer(provider, model, question, chunks):
     """Ask the chosen provider for an answer grounded in ``chunks``."""
+    _documents_stay_local(provider)
     # The tiny local model gets a shorter excerpt so prompt processing stays fast.
     max_chars = 700 if provider == "local" else None
     return generate_text(provider, model, SYSTEM_PROMPT, build_prompt(question, chunks, max_chars), temperature=0.1)
@@ -373,6 +389,7 @@ def stream_text(provider, model, system, prompt, temperature=0.1):
 
 
 def stream_answer(provider, model, question, chunks):
+    _documents_stay_local(provider)
     max_chars = 700 if provider == "local" else None
     return stream_text(provider, model, SYSTEM_PROMPT, build_prompt(question, chunks, max_chars), temperature=0.1)
 

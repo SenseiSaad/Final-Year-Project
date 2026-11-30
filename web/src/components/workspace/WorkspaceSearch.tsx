@@ -106,7 +106,7 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
       page("account", "Account", "/workspace/account", UserRound, "profile export data"),
     ];
     if (caps?.manage_members || caps?.manage_roles || caps?.manage_departments) list.push(page("people", "People and roles", "/workspace/people", Users, "members departments permissions"));
-    if (caps?.view_audit) list.push(page("audit", "Audit log", "/workspace/audit", ShieldCheck, "activity ledger hash chain verify"));
+    if (caps?.view_audit) list.push(page("audit", "Activity", "/workspace/audit", ShieldCheck, "audit log member activity ledger hash chain verify"));
 
     list.push(
       { id: "act-note", label: "New note", hint: "Action", icon: Plus, keywords: "write create", perform: () => go("/workspace/notes?new=1") },
