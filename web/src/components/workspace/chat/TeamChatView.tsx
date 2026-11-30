@@ -258,6 +258,7 @@ function RoomPanel({ room, userId, onBack, onManage }: { room: Room; userId: num
           <p className="truncate text-[13px] leading-[16px] text-ink-3">
             {scopeText(room)}
             {room.description ? `, ${room.description}` : ""}
+            {room.meeting_assistant ? ". Meeting assistant is on: it reads this room and books meetings people agree on" : ""}
           </p>
         </div>
         {room.can_manage && (

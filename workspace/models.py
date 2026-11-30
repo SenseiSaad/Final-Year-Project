@@ -263,6 +263,8 @@ class TeamRoom(models.Model):
     )
     members = models.ManyToManyField(Membership, blank=True, related_name="member_rooms")
     is_general = models.BooleanField(default=False)
+    # When on, the meeting assistant reads this room and books meetings the people agree on (rules only, no model, nothing leaves the server)
+    meeting_assistant = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="created_rooms"
     )
@@ -493,6 +495,10 @@ class Meeting(models.Model):
     reason = models.CharField(max_length=500, blank=True)
     calendar_status = models.CharField(max_length=12, choices=Calendar.choices, default=Calendar.SIMULATED)
     calendar_link = models.URLField(blank=True, max_length=500)
+    calendar_event_id = models.CharField(max_length=200, blank=True)
+    room = models.ForeignKey("TeamRoom", null=True, blank=True, on_delete=models.SET_NULL, related_name="meetings")
+    source = models.CharField(max_length=8, default="chat")
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

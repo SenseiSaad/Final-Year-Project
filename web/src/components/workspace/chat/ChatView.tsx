@@ -68,13 +68,16 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   const [activeId, setActiveId] = useState<number | null>(null);
   const [view, setView] = useState<"list" | "chat">("chat");
+  // Pinned keeps the history beside the chat. Otherwise it slides over the chat while the pointer is near it, then folds away.
   const [listOpen, setListOpen] = useState(() => {
     try {
-      return window.localStorage.getItem("docutrust.chat-list") !== "closed";
+      return window.localStorage.getItem("docutrust.chat-pin") === "open";
     } catch {
-      return true;
+      return false;
     }
   });
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef<number | null>(null);
   const [paneKey, setPaneKey] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conv, setConv] = useState<{ loading: boolean; error: string | null }>({ loading: false, error: null });
@@ -150,11 +153,29 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
     void loadConversation(id);
   }
 
+  function showHistory() {
+    if (peekTimer.current) window.clearTimeout(peekTimer.current);
+    peekTimer.current = null;
+    setPeek(true);
+  }
+
+  function foldHistory() {
+    if (peekTimer.current) window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setPeek(false), 2000);
+  }
+
+  useEffect(
+    () => () => {
+      if (peekTimer.current) window.clearTimeout(peekTimer.current);
+    },
+    [],
+  );
+
   function toggleList() {
     setListOpen((open) => {
       const next = !open;
       try {
-        window.localStorage.setItem("docutrust.chat-list", next ? "open" : "closed");
+        window.localStorage.setItem("docutrust.chat-pin", next ? "open" : "closed");
       } catch {
         /* storage unavailable */
       }
@@ -247,6 +268,7 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   return (
     <div className={cn("absolute inset-0 grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]", listOpen ? "lg:grid-cols-[288px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]")}>
+      {!listOpen && <div aria-hidden="true" className="absolute inset-y-0 left-0 z-20 hidden w-4 border-r border-line lg:block" onMouseEnter={showHistory} onMouseLeave={foldHistory} />}
       <Coachmark
         id="chat-ask"
         target='[data-tip="composer"]'
@@ -255,7 +277,19 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
         text="Type a question in plain English or Roman Urdu. The answer shows the file it came from."
         when={(docs ?? 0) > 0 && threads.data?.length === 0 && messages.length === 0}
       />
-      <aside aria-label="Conversations" className={cn("min-h-0 min-w-0 flex-col border-line lg:flex lg:border-r", view === "list" ? "flex" : "hidden", !listOpen && "lg:hidden")}>
+      <aside
+        aria-label="Conversations"
+        onMouseEnter={showHistory}
+        onMouseLeave={foldHistory}
+        onFocus={showHistory}
+        onBlur={foldHistory}
+        className={cn(
+          "min-h-0 min-w-0 flex-col border-line lg:flex lg:border-r",
+          view === "list" ? "flex" : "hidden",
+          !listOpen && "lg:absolute lg:inset-y-0 lg:left-0 lg:z-30 lg:w-[288px] lg:bg-surface lg:transition-transform lg:duration-300 lg:ease-[var(--ease-soft)]",
+          !listOpen && (peek ? "lg:translate-x-0 lg:shadow-window" : "lg:pointer-events-none lg:-translate-x-full"),
+        )}
+      >
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
           <h1 className="text-[16px] font-medium">AI chat</h1>
           <Button variant="secondary" size="sm" onClick={() => select(null)}>
@@ -302,9 +336,11 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
             variant="ghost"
             size="icon"
             className="hidden lg:inline-flex"
-            aria-label={listOpen ? "Hide conversations" : "Show conversations"}
-            title={listOpen ? "Hide conversations" : "Show conversations"}
-            aria-expanded={listOpen}
+            aria-label={listOpen ? "Unpin conversations" : "Pin conversations open"}
+            title={listOpen ? "Unpin conversations. They fold away when you move off them." : "Conversations open when you move the pointer to the left edge. Click to keep them open."}
+            aria-expanded={listOpen || peek}
+            onMouseEnter={listOpen ? undefined : showHistory}
+            onMouseLeave={listOpen ? undefined : foldHistory}
             onClick={toggleList}
           >
             {listOpen ? <PanelLeftClose className="size-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="size-[18px]" strokeWidth={1.5} />}

@@ -48,6 +48,7 @@ function RoomForm({ room, onClose, onSaved, onDeleted }: { room: Room | null; on
   const [scope, setScope] = useState<Room["scope"]>(room?.scope ?? "workspace");
   const [departmentId, setDepartmentId] = useState(room?.department ? String(room.department.id) : "");
   const [memberIds, setMemberIds] = useState<number[]>(room?.member_ids ?? []);
+  const [assistant, setAssistant] = useState(room?.meeting_assistant ?? false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -62,6 +63,7 @@ function RoomForm({ room, onClose, onSaved, onDeleted }: { room: Room | null; on
       scope,
       department_id: scope === "department" ? Number(departmentId) || null : null,
       member_ids: scope === "members" ? memberIds : [],
+      meeting_assistant: assistant,
     };
     try {
       const result = room
@@ -118,6 +120,15 @@ function RoomForm({ room, onClose, onSaved, onDeleted }: { room: Room | null; on
               onChange={(index) => setScope(SCOPES[index].value)}
             />
           </div>
+          <label className="flex items-start gap-3 rounded-[10px] border border-line-strong p-3 text-[14px]">
+            <input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
+            <span>
+              <span className="block font-medium">Meeting assistant</span>
+              <span className="mt-0.5 block text-[13px] leading-[20px] text-ink-3">
+                Reads the messages in this room. When people agree on a day and time for a meeting, it adds it to the calendar if one is connected, emails the people involved and says so in the room. It uses fixed rules on this server; no message goes to an AI model or any outside service except the email and the calendar entry.
+              </span>
+            </span>
+          </label>
           {scope === "department" && (
             <Field htmlFor="room-department" label="Department" hint="Its members and the managers assigned to it">
               <Select id="room-department" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} required>

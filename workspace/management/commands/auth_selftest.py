@@ -131,6 +131,7 @@ class Command(BaseCommand):
     # ------------------------------------------------------------ the tests
     def execute_tests(self, run):
         ck = run.check
+        run.workspaces_before = list(Workspace.objects.values_list("pk", flat=True))
         os.environ["DOCUTRUST_EMBED_MODEL"] = ""  # the self test checks permissions, not the embedding model
         owner, s = self.signup(run, "owner_a@example.com", "Owner A", "A")
         ck("sign-up creates a workspace and signs the owner in", s == 201 and run.call(owner, "get", "auth/me/")[1]["user"]["role"]["code"] == "owner")
@@ -414,6 +415,32 @@ class Command(BaseCommand):
         s, d = run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": (_d.date.today() + _d.timedelta(days=1)).isoformat()})
         DocumentShare.objects.filter(pk=d["share"]["id"]).update(expires_at=_d.datetime.now(_d.timezone.utc) - _d.timedelta(hours=1))
         ck("an expired share stops working", run.call(owner_b, "get", "shared/")[1]["documents"] == [] and owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 404)
+        # The room meeting assistant
+        from workspace.models import TeamMessage
+        s, r = run.call(owner_b, "post", "rooms/", {"name": "zz_test_planning", "scope": "workspace", "meeting_assistant": True})
+        plan_room_id = r["room"]["id"]
+        ck("a room can turn the meeting assistant on", s == 201 and r["room"]["meeting_assistant"] is True)
+        _mail.outbox.clear()
+        post = lambda c, text, rid=plan_room_id: run.call(c, "post", f"rooms/{rid}/messages/", {"content": text})
+        post(owner_b, "Can we meet tomorrow at 3pm about the budget?")
+        ck("a proposal alone books nothing", not Meeting.objects.filter(room_id=plan_room_id).exists())
+        post(member_b, "works for me")
+        booked = Meeting.objects.filter(room_id=plan_room_id, source="room").first()
+        ck("an agreement books the meeting", booked is not None and booked.starts_at.astimezone(meetings_tz()).hour == 15)
+        ck("both people are on it", booked is not None and len(booked.participants) == 2)
+        ck("the room is told what happened", TeamMessage.objects.filter(room_id=plan_room_id, sender=None, content__startswith="Meeting scheduled").exists())
+        ck("confirmation emails were sent to the people", any(TAG + "member_b@example.com" in x.to for x in _mail.outbox) and any(TAG + "owner_b@example.com" in x.to for x in _mail.outbox))
+        ck("the booking is audited without the message text", AuditEvent.objects.filter(workspace=wb, event_type="meeting.auto_create").exists())
+        post(owner_b, "ok great")
+        ck("more agreement does not book it twice", Meeting.objects.filter(room_id=plan_room_id, cancelled_at=None).count() == 1)
+        post(member_b, "Actually let's cancel the meeting")
+        ck("asking to cancel cancels it and says so", Meeting.objects.filter(room_id=plan_room_id, cancelled_at__isnull=False).count() == 1 and TeamMessage.objects.filter(room_id=plan_room_id, sender=None, content__startswith="Meeting cancelled").exists())
+        general = run.call(owner_b, "get", "rooms/")[1]["rooms"][0]["id"]
+        before = Meeting.objects.filter(workspace=wb).count()
+        post(owner_b, "Can we meet tomorrow at 4pm about hiring?", general)
+        post(member_b, "works for me", general)
+        ck("a room with the assistant off is never read", Meeting.objects.filter(workspace=wb).count() == before)
+        ck("a member cannot turn the assistant on in a room they did not create", run.call(member_b, "patch", f"rooms/{plan_room_id}/", {"meeting_assistant": False})[0] == 403)
         # Audit filters and CSV export
         r = owner_b.get(API + "audit/export/", **H)
         text = r.content.decode()
@@ -605,7 +632,7 @@ class Command(BaseCommand):
             + WorkspaceDocument.objects.filter(title__startswith=TAG).count()
         )
         run.check("all zz_test_ data deleted (0 rows left)", left == 0, f"{left} left")
-        others = Workspace.objects.exclude(name="DocuTrust").count()
+        others = Workspace.objects.exclude(pk__in=getattr(run, "workspaces_before", [])).count()  # a real workspace that existed before the run is not leftover
         run.check("only permanent data remains", others == 0, f"{others} other workspaces")
 
     def report(self, run):

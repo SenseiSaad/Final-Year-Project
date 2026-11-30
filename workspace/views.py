@@ -4,6 +4,7 @@ import csv
 import datetime
 import io
 import json
+import logging
 import time
 from contextvars import ContextVar
 from functools import wraps
@@ -225,6 +226,7 @@ def room_json(room, actor):
         "scope": room.scope,
         "department": department_json(room.department) if room.department else None,
         "is_general": room.is_general,
+        "meeting_assistant": room.meeting_assistant,
         "member_ids": [m.pk for m in room.members.all()],
         "created_by": room.created_by.display_name if room.created_by else "",
         "can_manage": not room.is_general and (actor.can("rooms.view_all") or room.created_by_id == actor.persona.pk),
@@ -838,6 +840,10 @@ def apply_room_fields(payload, room, actor, *, creating):
         room.name = text_field(payload, "name", "Room name", max_length=100)
     if "description" in payload:
         room.description = text_field(payload, "description", "Description", max_length=300, required=False)
+    if "meeting_assistant" in payload:
+        if not isinstance(payload["meeting_assistant"], bool):
+            raise ApiError("meeting_assistant must be true or false.")
+        room.meeting_assistant = payload["meeting_assistant"]
     scope = payload.get("scope", room.scope if not creating else "workspace")
     if scope not in {v for v, _ in TeamRoom.Scope.choices}:
         raise ApiError("scope must be workspace, department or members.")
@@ -919,6 +925,10 @@ def team_messages(request, actor, room_id):
     moderate(actor, content, "team_room")
     message = TeamMessage.objects.create(room=room, sender=actor.persona, sender_label=actor.label, content=content)
     append_audit(actor, "team.message.create", "team_room", room.pk, {"room": room.name, "length": len(content)})
+    try:
+        meetings.watch_room(room, message)
+    except Exception:  # the assistant must never stop a message from being posted
+        logging.getLogger(__name__).exception("meeting assistant failed in room %s", room.pk)
     return {"message": room_message_json(message)}, 201
 
 

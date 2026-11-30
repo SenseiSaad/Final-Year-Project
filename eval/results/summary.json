@@ -1,130 +1,21 @@
 {
-  "retrieval": {
-    "documents": 36,
-    "modes": [
+  "models": {
+    "questions": 12,
+    "providers": [
       {
-        "mode": "keyword (BM25 only)",
-        "by_language": {
-          "en": {
-            "questions": 54,
-            "top3_precision_pct": 100.0,
-            "mrr": 1.0
-          },
-          "ru": {
-            "questions": 54,
-            "top3_precision_pct": 85.2,
-            "mrr": 0.852
-          }
-        },
-        "overall": {
-          "questions": 108,
-          "top3_precision_pct": 92.6,
-          "mrr": 0.926
-        },
-        "misses_sample": [
-          {
-            "id": "q001",
-            "question": "Engineering mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
-            "expected": "doc-00-0",
-            "got": []
-          },
-          {
-            "id": "q004",
-            "question": "Sales mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
-            "expected": "doc-00-1",
-            "got": []
-          },
-          {
-            "id": "q007",
-            "question": "Finance mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
-            "expected": "doc-00-2",
-            "got": []
-          },
-          {
-            "id": "q023",
-            "question": "Sales mein ghar se kaam ki manzoori har kitne mahine baad dobara leni hoti hai?",
-            "expected": "doc-02-1",
-            "got": []
-          },
-          {
-            "id": "q083",
-            "question": "Engineering chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?",
-            "expected": "doc-09-0",
-            "got": []
-          },
-          {
-            "id": "q089",
-            "question": "Finance chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?",
-            "expected": "doc-09-2",
-            "got": []
-          },
-          {
-            "id": "q101",
-            "question": "Engineering ki manzil ki safai kitne din baad hoti hai?",
-            "expected": "doc-11-0",
-            "got": []
-          },
-          {
-            "id": "q107",
-            "question": "Finance ki manzil ki safai kitne din baad hoti hai?",
-            "expected": "doc-11-2",
-            "got": []
-          }
-        ]
+        "provider": "local",
+        "result": "not run: Ollama is not reachable at http://127.0.0.1:11434."
+      },
+      {
+        "provider": "gemini",
+        "result": "not run: cloud providers need --cloud (questions and passages are sent to the provider)"
+      },
+      {
+        "provider": "hosted",
+        "result": "not run: Set DOCUTRUST_HOSTED_BASE_URL, DOCUTRUST_HOSTED_API_KEY and DOCUTRUST_HOSTED_MODEL on the Django server."
       }
     ],
-    "hybrid": "not run: set DOCUTRUST_EMBED_MODEL_EVAL (for example nomic-embed-text or bge-m3) and make Ollama reachable",
-    "seconds": 0.2
-  },
-  "intent": {
-    "messages": 180,
-    "accuracy_pct": 100.0,
-    "accuracy_by_language_pct": {
-      "en": 100.0,
-      "ru": 100.0
-    },
-    "normal_questions": 80,
-    "normal_with_no_false_action_pct": 100.0,
-    "confusion": {
-      "meeting -> meeting": 50,
-      "leave -> leave": 50,
-      "none -> none": 80
-    },
-    "failures_sample": [],
-    "note": "Detection uses fixed rules, not a language model. Results show those rules on template-written messages.",
+    "note": "not run: no model was reachable from this machine",
     "seconds": 0.0
-  },
-  "moderation": {
-    "messages": 80,
-    "precision_pct": 100.0,
-    "recall_pct": 100.0,
-    "kind_correct_of_flagged_pct": 100.0,
-    "false_alarms": 0,
-    "missed": 0,
-    "errors_sample": [],
-    "seconds": 0.0
-  },
-  "attendance": {
-    "person_months": 72,
-    "correct_pct": 100.0,
-    "wrong": [],
-    "accounts_frozen": {
-      "Person 2": "2026-04",
-      "Person 1": "2026-05",
-      "Person 3": "2026-05",
-      "Person 5": "2026-05",
-      "Person 6": "2026-08",
-      "Person 4": "2026-09"
-    },
-    "note": "Absences are counted with the same business-day function the workspace uses; expected values come from the generator.",
-    "seconds": 0.0
-  },
-  "isolation": {
-    "attempts": 45,
-    "breaches": 0,
-    "breach_rate_pct": 0.0,
-    "leaks": [],
-    "covers": "search, open, download, versions, shared-file, edit, delete, chat retrieval and share creation across workspaces, and a member against a restricted document",
-    "seconds": 2.8
   }
 }

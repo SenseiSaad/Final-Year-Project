@@ -23,6 +23,8 @@ import {
   Sparkles,
   History,
   ScanSearch,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -162,11 +164,27 @@ function Frame({ children }: { children: ReactNode }) {
   const { openSearch } = useWorkspaceSearch();
   const { error, refresh } = useWorkspace();
   const [drawer, setDrawer] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem("docutrust.sidebar") === "closed";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () =>
+    setCollapsed((value) => {
+      try {
+        window.localStorage.setItem("docutrust.sidebar", value ? "open" : "closed");
+      } catch {
+        /* storage unavailable: the choice lasts until the page is reloaded */
+      }
+      return !value;
+    });
   const mac = useSyncExternalStore(subscribe, isMac, () => false);
 
   return (
-    <div className="grid h-dvh grid-rows-[minmax(0,1fr)] lg:grid-cols-[272px_1fr] lg:grid-rows-1">
-      <aside className="hidden flex-col gap-8 border-r border-line bg-deep px-4 py-5 lg:flex">
+    <div className={cn("grid h-dvh grid-rows-[minmax(0,1fr)] lg:grid-rows-1", collapsed ? "lg:grid-cols-[minmax(0,1fr)]" : "lg:grid-cols-[272px_1fr]")}>
+      <aside className={cn("hidden flex-col gap-8 border-r border-line bg-deep px-4 py-5", !collapsed && "lg:flex")} aria-hidden={collapsed}>
         <div className="px-2 pt-1">
           <Logo href="/workspace" />
         </div>
@@ -200,6 +218,16 @@ function Frame({ children }: { children: ReactNode }) {
             className="grid size-10 place-items-center rounded-[10px] text-ink-2 hover:bg-hover lg:hidden"
           >
             <Menu className="size-[18px]" strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            aria-label={collapsed ? "Show the menu" : "Hide the menu"}
+            title={collapsed ? "Show the menu" : "Hide the menu"}
+            aria-expanded={!collapsed}
+            onClick={toggleSidebar}
+            className="hidden size-10 shrink-0 place-items-center rounded-[10px] text-ink-2 transition-colors hover:bg-hover hover:text-ink lg:grid"
+          >
+            {collapsed ? <PanelLeftOpen className="size-[18px]" strokeWidth={1.5} /> : <PanelLeftClose className="size-[18px]" strokeWidth={1.5} />}
           </button>
           <button
             type="button"

@@ -9,6 +9,7 @@ const product = [
   { href: "/#how", label: "How it works" },
   { href: "/#product", label: "Product" },
   { href: "/security", label: "Security" },
+  { href: "/founders", label: "Founders" },
   { href: "/pricing", label: "Pricing" },
 ];
 const legal = [

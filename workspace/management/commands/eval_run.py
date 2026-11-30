@@ -1,7 +1,8 @@
 """Runs the evaluation described in the project proposal on the synthetic data in eval/data.
 
     python manage.py eval_run                      every evaluation that stays on this machine
-    python manage.py eval_run --only models [--cloud]   compare models (--cloud also calls Gemini/Hosted)
+    python manage.py eval_run --only models --local-models qwen2.5:0.5b,qwen2.5:1.5b   time each model (first token, total, accuracy)
+    python manage.py eval_run --only models --cloud   also compare Gemini/Hosted
     python manage.py eval_run --only retrieval     one of: retrieval intent moderation attendance isolation models
 
 Results are printed and written to eval/results/. An evaluation that needs something this machine lacks (an embedding
@@ -26,6 +27,7 @@ DATA, RESULTS = ROOT / "eval" / "data", ROOT / "eval" / "results"
 ALL = ["retrieval", "intent", "moderation", "attendance", "isolation", "models"]
 DEFAULT = [name for name in ALL if name != "models"]  # models talks to real providers, so it only runs when asked for
 ALLOW_CLOUD = False
+LOCAL_MODELS = []  # --local-models: benchmark each of these Ollama models instead of just the default
 
 
 def rows(name):
@@ -267,14 +269,19 @@ def eval_models():
     chunks, ids = load_chunks(embed=False)
     out = {"questions": len(questions), "providers": []}
     catalog = providers.provider_catalog()
+    targets = []
     for info in catalog["providers"]:
+        if info["id"] == "local" and LOCAL_MODELS:
+            targets += [(info, m) for m in LOCAL_MODELS]
+        else:
+            targets.append((info, info["default_model"]))
+    for info, model in targets:
         if not info["available"]:
             out["providers"].append({"provider": info["id"], "result": f"not run: {info['note'] or info['status']}"})
             continue
         if info["kind"] == "cloud" and not ALLOW_CLOUD:
             out["providers"].append({"provider": info["id"], "result": "not run: cloud providers need --cloud (questions and passages are sent to the provider)"})
             continue
-        model = info["default_model"]
         firsts, totals, correct = [], [], 0
         for qa in questions:
             ranked = retrieval.rank_chunks(chunks, qa["question"], limit=1 if info["id"] == "local" else 3)
@@ -324,6 +331,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--only", choices=ALL, action="append", help="Run only this evaluation (repeatable).")
+        parser.add_argument("--local-models", help="Comma-separated Ollama models to compare, for example qwen2.5:0.5b,qwen2.5:1.5b,llama3.2:3b.")
         parser.add_argument("--cloud", action="store_true", help="Let the models evaluation call cloud providers such as Gemini with the synthetic questions.")
 
     def handle(self, *args, **options):
@@ -334,6 +342,7 @@ class Command(BaseCommand):
         summary = {}
         global ALLOW_CLOUD
         ALLOW_CLOUD = options["cloud"]
+        LOCAL_MODELS[:] = [m.strip() for m in (options.get("local_models") or "").split(",") if m.strip()]
         for name in options["only"] or DEFAULT:
             started = time.time()
             try:

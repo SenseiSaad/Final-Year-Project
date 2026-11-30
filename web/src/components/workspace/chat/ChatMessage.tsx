@@ -3,7 +3,7 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { CircleSlash, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Cite } from "@/components/ui/Cite";
 import { cn } from "@/lib/cn";
@@ -84,17 +84,88 @@ function AnswerText({ message, animate }: { message: ChatMessage; animate: boole
   );
 }
 
-/* One source on the right: file name first, the matched passage beside or below it */
-function SourceCard({ citation, terms, active }: { citation: Citation; terms: string[]; active: boolean }) {
+/* A source tag. Hovering it (or focusing it, or tapping it) opens a small guide above it with the passage the answer used,
+   and the tag turns solid while the guide is open. */
+function SourceChip({ citation, terms }: { citation: Citation; terms: string[] }) {
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [box, setBox] = useState<{ left: number; top: number; above: boolean; width: number; arrow: number } | null>(null);
+  const holder = useRef<HTMLLIElement>(null);
+  const open = hover || pinned;
+
+  const place = useCallback(() => {
+    const el = holder.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const width = Math.min(416, window.innerWidth - 24);
+    const left = Math.min(Math.max(r.left + r.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+    const above = r.top > 220;
+    setBox({ left, top: above ? r.top - 10 : r.bottom + 10, above, width, arrow: Math.min(Math.max(r.left + r.width / 2 - left, 18), width - 18) });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => {
+      setHover(false);
+      setPinned(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <li id={`source-${citation.source}`} className={cn("rounded-[10px] border p-3 transition-colors duration-300", active ? "border-ink" : "border-line")}>
-      <p className="flex flex-wrap items-baseline gap-x-3 text-[14px] font-medium">
-        <span className="min-w-0 break-words">{citation.title}</span>
-        {citation.page && <span className="font-mono text-[12px] font-normal text-ink-3">page {citation.page}</span>}
-      </p>
-      <p className="mt-1.5 whitespace-pre-wrap break-words text-[14px] leading-[22px] text-ink-2">
-        <Highlighted text={citation.snippet} terms={terms} />
-      </p>
+    <li
+      ref={holder}
+      onMouseEnter={() => {
+        place();
+        setHover(true);
+      }}
+      onMouseLeave={() => setHover(false)}
+      onFocus={() => {
+        place();
+        setHover(true);
+      }}
+      onBlur={() => setHover(false)}
+    >
+      <Cite
+        pressed={open}
+        onPress={() => {
+          place();
+          setPinned((value) => !value);
+        }}
+      >
+        {citeLabel(citation)}
+      </Cite>
+      {open && box && (
+        <div
+          role="tooltip"
+          style={{ position: "fixed", left: box.left, top: box.top, width: box.width, transform: box.above ? "translateY(-100%)" : undefined }}
+          className="pointer-events-none z-50"
+        >
+          <div className="relative animate-[rise-in_200ms_var(--ease-soft)_both] rounded-[14px] border border-line-strong bg-surface p-4 shadow-window">
+            <span
+              aria-hidden="true"
+              style={{ left: box.arrow - 6 }}
+              className={cn("absolute size-3 rotate-45 border-line-strong bg-surface", box.above ? "-bottom-1.5 border-b border-r" : "-top-1.5 border-l border-t")}
+            />
+            <p className="flex flex-wrap items-baseline gap-x-3 text-[13px] font-medium">
+              <span className="min-w-0 break-words">{citation.title}</span>
+              {citation.page && <span className="font-mono text-[12px] font-normal text-ink-3">page {citation.page}</span>}
+            </p>
+            <p className="mt-2 max-h-48 overflow-hidden whitespace-pre-wrap break-words text-[13px] leading-[20px] text-ink-2">
+              <Highlighted text={citation.snippet} terms={terms} />
+            </p>
+            <p className="mt-2 text-[12px] text-ink-3">The words from your question are marked. This is what the answer used.</p>
+          </div>
+        </div>
+      )}
     </li>
   );
 }
@@ -150,12 +221,6 @@ export function AnswerMessage({
   fresh: boolean;
   threadId: number;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
-
-  function toggle(number: number) {
-    setOpen((current) => (current === number ? null : number));
-  }
-
   if (message.status === "refused") {
     return (
       <div className={cn("border-l border-line-strong pl-4", fresh && "animate-[rise-in_320ms_var(--ease-soft)_both]")}>
@@ -182,34 +247,21 @@ export function AnswerMessage({
 
   const terms = queryTerms(question);
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:gap-10">
-      <div className="min-w-0">
-        <AnswerText message={message} animate={fresh} />
-        {message.citations.length > 0 && (
-          <ul className={cn("mt-4 flex flex-wrap gap-2", fresh && "animate-[fade-in_400ms_var(--ease-soft)_600ms_both]")} aria-label="Source documents">
-            {message.citations.map((citation) => (
-              <li key={citation.source}>
-                <Cite pressed={open === citation.source} onPress={() => toggle(citation.source)}>
-                  {citeLabel(citation)}
-                </Cite>
-              </li>
-            ))}
-          </ul>
-        )}
-        {message.provider && (
-          <p className="mt-3 text-[12px] text-ink-3">
-            {provider?.label ?? message.provider} · <span className="font-mono">{message.model}</span>
-          </p>
-        )}
-        <Feedback message={message} threadId={threadId} />
-      </div>
+    <div className="min-w-0">
+      <AnswerText message={message} animate={fresh} />
       {message.citations.length > 0 && (
-        <ul className="grid min-w-0 grid-cols-1 content-start gap-3" aria-label="Where the answer comes from">
+        <ul className={cn("mt-4 flex flex-wrap gap-2", fresh && "animate-[fade-in_400ms_var(--ease-soft)_600ms_both]")} aria-label="Source documents. Hover one to see the passage the answer used.">
           {message.citations.map((citation) => (
-            <SourceCard key={citation.source} citation={citation} terms={terms} active={open === citation.source} />
+            <SourceChip key={citation.source} citation={citation} terms={terms} />
           ))}
         </ul>
       )}
+      {message.provider && (
+        <p className="mt-3 text-[12px] text-ink-3">
+          {provider?.label ?? message.provider} · <span className="font-mono">{message.model}</span>
+        </p>
+      )}
+      <Feedback message={message} threadId={threadId} />
     </div>
   );
 }

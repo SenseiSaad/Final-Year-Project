@@ -109,7 +109,7 @@ def calendar_event(meeting):
     """Insert the event in Google Calendar when an access token is configured. Returns (status, link)."""
     token = os.environ.get("DOCUTRUST_GCAL_ACCESS_TOKEN", "").strip()
     if not token:
-        return Meeting.Calendar.SIMULATED, ""
+        return Meeting.Calendar.SIMULATED, "", ""
     calendar = os.environ.get("DOCUTRUST_GCAL_CALENDAR_ID", "primary").strip() or "primary"
     body = {
         "summary": meeting.title,
@@ -125,9 +125,24 @@ def calendar_event(meeting):
     )
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
-            return Meeting.Calendar.CREATED, json.loads(response.read()).get("htmlLink", "")
+            made = json.loads(response.read())
+            return Meeting.Calendar.CREATED, made.get("htmlLink", ""), made.get("id", "")
     except (urllib.error.URLError, OSError, ValueError):
-        return Meeting.Calendar.SIMULATED, ""
+        return Meeting.Calendar.SIMULATED, "", ""
+
+
+def cancel_calendar_event(meeting):
+    """Remove the Google Calendar event, when there is one. True when nothing is left to remove by hand."""
+    token = os.environ.get("DOCUTRUST_GCAL_ACCESS_TOKEN", "").strip()
+    if meeting.calendar_status != Meeting.Calendar.CREATED or not meeting.calendar_event_id or not token:
+        return meeting.calendar_status != Meeting.Calendar.CREATED
+    calendar = os.environ.get("DOCUTRUST_GCAL_CALENDAR_ID", "primary").strip() or "primary"
+    request = urllib.request.Request(f"https://www.googleapis.com/calendar/v3/calendars/{calendar}/events/{meeting.calendar_event_id}", method="DELETE", headers={"Authorization": f"Bearer {token}"})
+    try:
+        urllib.request.urlopen(request, timeout=20).close()
+        return True
+    except (urllib.error.URLError, OSError):
+        return False
 
 
 def when_text(meeting):
@@ -167,7 +182,7 @@ def handle_in_thread(actor, thread, question):
         starts = datetime.datetime.combine(date, time, tzinfo=tz())
         meeting = Meeting(workspace_id=actor.workspace_id, created_by=actor.persona, title=make_title(question, people)[:160],
                           starts_at=starts, participants=people, reason=question[:500])
-        meeting.calendar_status, meeting.calendar_link = calendar_event(meeting)
+        meeting.calendar_status, meeting.calendar_link, meeting.calendar_event_id = calendar_event(meeting)
     with transaction.atomic():
         if meeting:
             meeting.save()
@@ -184,3 +199,104 @@ def handle_in_thread(actor, thread, question):
             thread.title = " ".join(question.split())[:80]
         thread.save()
     return user_message, reply
+
+
+# ---------------------------------------------------------------- the room assistant
+MEETING_CUE = re.compile(r"\b(meeting|meet|meets|call|sync|catch[ -]?up|stand-?up|review|demo|workshop|session|mulaqat|milte|milenge|milna)\b", re.I)
+AGREE = re.compile(r"^\W*(ok(ay)?|sure|works( for me)?|sounds good|agreed?|done|confirmed?|perfect|great|yes|yep|yup|fine by me|i'?ll be there|see you then|theek hai|thik hai|ji|haan|pakka|chalega|chalo|manzoor|bilkul)\b", re.I)
+CONFIRM = re.compile(r"\b(confirmed?|it'?s (settled|set|on)|we'?re (meeting|on)|let'?s (do|go with)|final|pakka|decided)\b", re.I)
+TENTATIVE = re.compile(r"\b(maybe|might|perhaps|if |not sure|tentative|possibly|shayad|agar)\b", re.I)
+NEGATIVE = re.compile(r"\b(can'?t|cannot|not free|busy|doesn'?t work|won'?t work|no\b|nahi|nahin|clash)", re.I)
+CANCEL = re.compile(r"\b(cancel|call off|scrap|postpone|reschedule|drop)\b.{0,30}\b(meeting|call|sync|session|demo|review)\b|\b(meeting|call|sync)\b.{0,20}\b(cancel(l?ed)?|called off|postponed)\b", re.I)
+LOOKBACK = 12
+
+
+def decide(messages, tz_info=None):
+    """Reads the latest messages of a room and says whether a meeting has been agreed.
+
+    `messages` is a list of dicts with id, sender_id, text and at (aware datetime), oldest first, the newest being the one
+    just posted. Returns None, or {"starts": datetime, "proposer_id", "agree_ids", "text"}. Rules, in order:
+      1. a message with a day and a time and a meeting word is a proposal, unless it sounds tentative;
+      2. it is agreed when someone else answers it with a short agreement, with nobody objecting in between;
+      3. or a single message says it is confirmed (or final, pakka, decided) and names the day and time itself.
+    A proposal nobody has agreed to is only a proposal.
+    """
+    tz_info = tz_info or tz()
+    if not messages:
+        return None
+    latest = messages[-1]
+    text = latest["text"]
+
+    def when(msg):
+        local = msg["at"].astimezone(tz_info)
+        date, time = parse_date(msg["text"], local.date()), parse_time(msg["text"])
+        return datetime.datetime.combine(date, time, tzinfo=tz_info) if date and time else None
+
+    def proposes(msg):
+        return bool(MEETING_CUE.search(msg["text"])) and when(msg) is not None and not TENTATIVE.search(msg["text"]) and not CANCEL.search(msg["text"])
+
+    # 3. one message that settles it
+    if proposes(latest) and CONFIRM.search(text) and "?" not in text:
+        return {"starts": when(latest), "proposer_id": latest["sender_id"], "agree_ids": [], "text": text}
+    # 2. an answer to an earlier proposal
+    if len(text) <= 80 and AGREE.search(text) and not TENTATIVE.search(text):
+        between = []
+        for earlier in reversed(messages[:-1][-LOOKBACK:]):
+            if proposes(earlier):
+                if earlier["sender_id"] == latest["sender_id"] or any(NEGATIVE.search(m["text"]) for m in between):
+                    return None
+                agree = [m["sender_id"] for m in messages if m["id"] > earlier["id"] and AGREE.search(m["text"]) and m["sender_id"] != earlier["sender_id"]]
+                return {"starts": when(earlier), "proposer_id": earlier["sender_id"], "agree_ids": list(dict.fromkeys(agree)), "text": earlier["text"]}
+            between.append(earlier)
+    return None
+
+
+def _post_notice(room, text):
+    from .models import TeamMessage
+
+    return TeamMessage.objects.create(room=room, sender=None, sender_label="Meeting assistant", content=text)
+
+
+def watch_room(room, message):
+    """Called after someone posts in a room that has the assistant on. Books, or cancels, a meeting when the room has decided."""
+    from .models import TeamMessage
+    from .policies import Actor
+
+    if not room.meeting_assistant or message.sender_id is None:
+        return None
+    recent = list(room.messages.order_by("-id")[:LOOKBACK + 1])[::-1]
+    packed = [{"id": m.pk, "sender_id": m.sender_id, "text": m.content, "at": m.created_at} for m in recent]
+    now = timezone.now()
+
+    if CANCEL.search(message.content):
+        meeting = Meeting.objects.filter(room=room, cancelled_at=None, starts_at__gt=now).order_by("-created_at").first()
+        if meeting is None:
+            return None
+        removed = cancel_calendar_event(meeting)
+        meeting.cancelled_at = now
+        meeting.save(update_fields=["cancelled_at"])
+        append_audit(Actor(message.sender), "meeting.cancel", "meeting", meeting.pk, {"room": room.name, "title": meeting.title})
+        for address in dict.fromkeys(p["email"] for p in meeting.participants if p.get("email")):
+            send_mail(f"Cancelled: {meeting.title}", f"The meeting {meeting.title} on {when_text(meeting)} was cancelled.", None, [address], fail_silently=True)
+        return _post_notice(room, f"Meeting cancelled: {meeting.title}, {when_text(meeting)}. Cancellation emails were sent." + ("" if removed else " The calendar event could not be removed automatically; please delete it by hand."))
+
+    decision = decide(packed)
+    if decision is None or decision["starts"] <= now:
+        return None
+    if Meeting.objects.filter(room=room, starts_at=decision["starts"], cancelled_at=None).exists():
+        return None
+    by_id = {m.pk: m for m in Membership.objects.filter(pk__in=[decision["proposer_id"], *decision["agree_ids"]], status="active")}
+    proposer = by_id.get(decision["proposer_id"]) or message.sender
+    people = {pid: {"name": m.display_name, "email": m.email} for pid, m in by_id.items()}
+    for named in people_in(decision["text"], room.workspace_id, proposer):
+        people.setdefault(named["email"] or named["name"], named)
+    participants = list(people.values())
+    meeting = Meeting(workspace_id=room.workspace_id, created_by=proposer, room=room, source="room", title=make_title(decision["text"], []) if make_title(decision["text"], []) != "Meeting" else f"Meeting in {room.name}",
+                      starts_at=decision["starts"], participants=participants, reason=f"Agreed in the room {room.name}")
+    meeting.calendar_status, meeting.calendar_link, meeting.calendar_event_id = calendar_event(meeting)
+    meeting.save()
+    sent = send_confirmations(meeting, proposer)
+    append_audit(Actor(proposer), "meeting.auto_create", "meeting", meeting.pk, {"room": room.name, "calendar": meeting.calendar_status, "participants": len(participants)})
+    where = "added to Google Calendar" if meeting.calendar_status == Meeting.Calendar.CREATED else "recorded here (Google Calendar is not connected)"
+    names = ", ".join(p["name"] for p in participants)
+    return _post_notice(room, f"Meeting scheduled: {meeting.title}\nWhen: {when_text(meeting)}\nWith: {names}\nCalendar: {where}\nConfirmation emails sent: {sent}\nSay \"cancel the meeting\" here to cancel it.")

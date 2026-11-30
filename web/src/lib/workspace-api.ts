@@ -10,10 +10,14 @@
 export const DEMO_PERSONA = "";
 const GUARD = { "X-Requested-With": "docutrust" };
 
-export const API_BASE = (
-  process.env.NEXT_PUBLIC_WORKSPACE_API_URL ??
-  (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8300" : "")
-).replace(/\/+$/, "");
+/* In development the API lives on the same machine as the page. Browsers treat localhost and 127.0.0.1 as different
+   sites and will not send the sign-in cookie between them, so the API address uses whichever name the page was opened with. */
+function developmentApi() {
+  const host = typeof window !== "undefined" && window.location.hostname === "localhost" ? "localhost" : "127.0.0.1";
+  return `http://${host}:8300`;
+}
+
+export const API_BASE = (process.env.NEXT_PUBLIC_WORKSPACE_API_URL ?? (process.env.NODE_ENV === "development" ? developmentApi() : "")).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -326,6 +330,7 @@ export type Room = {
   scope: "workspace" | "department" | "members";
   department: Department | null;
   is_general: boolean;
+  meeting_assistant: boolean;
   member_ids: number[];
   created_by: string;
   can_manage: boolean;
