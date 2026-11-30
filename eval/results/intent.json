@@ -1,0 +1,18 @@
+{
+  "messages": 180,
+  "accuracy_pct": 100.0,
+  "accuracy_by_language_pct": {
+    "en": 100.0,
+    "ru": 100.0
+  },
+  "normal_questions": 80,
+  "normal_with_no_false_action_pct": 100.0,
+  "confusion": {
+    "meeting -> meeting": 50,
+    "leave -> leave": 50,
+    "none -> none": 80
+  },
+  "failures_sample": [],
+  "note": "Detection uses fixed rules, not a language model. Results show those rules on template-written messages.",
+  "seconds": 0.0
+}

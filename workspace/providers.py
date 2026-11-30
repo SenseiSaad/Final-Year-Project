@@ -294,3 +294,112 @@ def generate_text(provider, model, system, prompt, temperature=0.1):
     if not text:
         raise ProviderFailure("The provider returned an empty answer.")
     return text
+
+
+def _stream_lines(url, payload, headers=None, timeout=180):
+    """POST a streaming request and yield each response line as text."""
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "text/event-stream, application/x-ndjson", **(headers or {})},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            for raw in response:
+                line = raw.decode("utf-8", "replace").strip()
+                if line:
+                    yield line
+    except urllib.error.HTTPError as exc:
+        raise ProviderFailure(f"The provider returned HTTP {exc.code}.") from None
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        raise ProviderFailure("The provider could not be reached or returned an invalid response.") from None
+
+
+def stream_text(provider, model, system, prompt, temperature=0.1):
+    """Like generate_text, but yields the answer in pieces as the provider writes it."""
+    cfg = _config(provider)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+    produced = False
+
+    def pieces():
+        if provider == "gemini":
+            if not cfg["api_key"]:
+                raise ProviderUnavailable(provider, "Gemini is not configured on the server.")
+            url = f"{cfg['base_url']}/v1beta/models/{urllib.parse.quote(model, safe='-._')}:streamGenerateContent?alt=sse"
+            body = {
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": temperature},
+            }
+            for line in _stream_lines(url, body, headers={"x-goog-api-key": cfg["api_key"]}):
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    data = json.loads(line[5:])
+                    yield "".join(part.get("text", "") for part in data["candidates"][0]["content"]["parts"])
+                except (KeyError, IndexError, TypeError, ValueError):
+                    continue
+        elif provider == "hosted":
+            if not (cfg["base_url"] and cfg["api_key"] and model):
+                raise ProviderUnavailable(provider, "The hosted provider is not configured on the server.")
+            parts = urllib.parse.urlsplit(cfg["base_url"])
+            if parts.scheme not in {"http", "https"} or "@" in parts.netloc:
+                raise ProviderUnavailable(provider, "The hosted provider URL must be http(s) without credentials.")
+            body = {"model": model, "temperature": temperature, "messages": messages, "stream": True}
+            for line in _stream_lines(_hosted_url(cfg["base_url"]), body, headers={"Authorization": f"Bearer {cfg['api_key']}"}):
+                if not line.startswith("data:") or line[5:].strip() == "[DONE]":
+                    continue
+                try:
+                    yield json.loads(line[5:])["choices"][0]["delta"].get("content") or ""
+                except (KeyError, IndexError, TypeError, ValueError):
+                    continue
+        else:
+            if _ollama_models(cfg["base_url"]) is None:
+                raise ProviderUnavailable(provider, f"Ollama is not reachable at {cfg['base_url']}.")
+            body = {"model": model, "stream": True, "keep_alive": "1h", "options": _local_options(temperature), "messages": messages}
+            for line in _stream_lines(cfg["base_url"] + "/api/chat", body):
+                try:
+                    yield json.loads(line).get("message", {}).get("content", "")
+                except (ValueError, AttributeError):
+                    continue
+
+    for piece in pieces():
+        if piece:
+            produced = True
+            yield piece
+    if not produced:
+        raise ProviderFailure("The provider returned an empty answer.")
+
+
+def stream_answer(provider, model, question, chunks):
+    max_chars = 700 if provider == "local" else None
+    return stream_text(provider, model, SYSTEM_PROMPT, build_prompt(question, chunks, max_chars), temperature=0.1)
+
+
+def embedding_model():
+    """Name of the Ollama embedding model, or '' when vector search is switched off."""
+    return os.environ.get("DOCUTRUST_EMBED_MODEL", "").strip()
+
+
+def embed_texts(texts):
+    """Embed texts with the configured Ollama model. Raises ProviderUnavailable or ProviderFailure."""
+    model = embedding_model()
+    if not model:
+        raise ProviderUnavailable("local", "No embedding model is configured.")
+    cfg = _config("local")
+    if _ollama_models(cfg["base_url"]) is None:
+        raise ProviderUnavailable("local", f"Ollama is not reachable at {cfg['base_url']}.")
+    result = _post_json(cfg["base_url"] + "/api/embed", {"model": model, "input": list(texts)}, timeout=120)
+    vectors = result.get("embeddings") if isinstance(result, dict) else None
+    if not isinstance(vectors, list) or len(vectors) != len(texts):
+        raise ProviderFailure("The embedding model returned an unexpected answer.")
+    return vectors
+
+
+def try_embed(texts):
+    """Vectors for the texts, or None when embeddings are off or the model cannot be reached."""
+    try:
+        return embed_texts(texts)
+    except (ProviderUnavailable, ProviderFailure):
+        return None

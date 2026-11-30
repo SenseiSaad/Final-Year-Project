@@ -92,6 +92,50 @@ async function send<T>(path: string, { method = "GET", json, signal }: RequestOp
   return (await response.json()) as T;
 }
 
+export type StreamEvent =
+  | { event: "start"; data: { sources: { title: string }[] } }
+  | { event: "token"; data: { t: string } }
+  | { event: "done"; data: { thread: ChatThread; messages: ChatMessage[] } }
+  | { event: "error"; data: { error: string; status?: number } };
+
+/* Asks a question and reports the answer as it is written. Resolves when the stream ends; throws ApiError when it could not start. */
+export async function streamChat(threadId: number, json: unknown, onEvent: (event: StreamEvent) => void, signal?: AbortSignal): Promise<void> {
+  if (!API_BASE) throw new ApiError("The workspace backend is not configured for this deployment (NEXT_PUBLIC_WORKSPACE_API_URL).", 0);
+  const open = () =>
+    fetch(`${API_BASE}/api/workspace/chats/${threadId}/messages/stream/`, {
+      method: "POST",
+      signal,
+      cache: "no-store",
+      credentials: "include",
+      headers: { ...GUARD, "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(json),
+    });
+  let response: Response;
+  try {
+    response = await open();
+    if (response.status === 401 && (await refreshSession())) response = await open();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError("Could not reach the workspace backend. Check that the Django server is running.", 0);
+  }
+  if (!response.ok || !response.body) throw await readError(response);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const name = /^event: (.+)$/m.exec(block)?.[1];
+      const data = /^data: (.+)$/m.exec(block)?.[1];
+      if (name && data) onEvent({ event: name, data: JSON.parse(data) } as StreamEvent);
+    }
+  }
+}
+
 /* XMLHttpRequest gives real upload progress, which fetch cannot. */
 export function uploadRequest<T>(
   path: string,
@@ -128,6 +172,31 @@ export function uploadRequest<T>(
   });
 }
 
+/* Sends a form (a file and a note) and returns the JSON answer; used where upload progress is not needed */
+export async function postForm<T>(path: string, form: FormData): Promise<T> {
+  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
+  const send = () => fetch(`${API_BASE}/api/workspace${path}`, { method: "POST", credentials: "include", headers: GUARD, body: form });
+  let response = await send();
+  if (response.status === 401 && (await refreshSession())) response = await send();
+  if (!response.ok) throw await readError(response);
+  return (await response.json()) as T;
+}
+
+/* Saves the audit rows matching `query` (type, from, to, q) as a CSV file */
+export async function downloadAuditCsv(query: string) {
+  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
+  const url = `${API_BASE}/api/workspace/audit/export/${query ? `?${query}` : ""}`;
+  let response = await fetch(url, { credentials: "include", headers: GUARD });
+  if (response.status === 401 && (await refreshSession())) response = await fetch(url, { credentials: "include", headers: GUARD });
+  if (!response.ok) throw await readError(response);
+  const href = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(href);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function downloadDocument(id: number, filename: string, _persona?: string) {
   if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
@@ -162,7 +231,7 @@ export type Member = {
   reports_to_id: number | null;
   managed_department_ids: number[];
   is_active: boolean;
-  status: "active" | "deactivated";
+  status: "active" | "deactivated" | "frozen";
   email: string;
   is_protected: boolean;
 };
@@ -174,6 +243,9 @@ export type Capabilities = {
   invite_members: boolean;
   manage_roles: boolean;
   view_audit: boolean;
+  view_usage: boolean;
+  manage_workspace: boolean;
+  manage_ai: boolean;
   manage_announcements: boolean;
 };
 export type ProviderInfo = {
@@ -243,6 +315,8 @@ export type ChatMessage = {
   draft_title: string;
   provider: string;
   model: string;
+  response_ms?: number | null;
+  rating: number | null;
   created_at: string;
 };
 export type Room = {
@@ -339,6 +413,8 @@ export type AttendanceView = {
   mine_today: AttendanceRecord | null;
   records: AttendanceRecord[];
   people: AttendancePerson[];
+  summary: { absent_days: string[]; strikes: number; strikes_to_freeze: number; absences_per_strike: number; status: string };
+  can_evaluate: boolean;
 };
 
 export type Account = {

@@ -2,7 +2,7 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { CircleSlash } from "lucide-react";
+import { CircleSlash, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 
 import { Cite } from "@/components/ui/Cite";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import type { ChatMessage, Citation, ProviderInfo } from "@/lib/workspace-api";
 
 import { Card } from "../ui";
+import { useWorkspace } from "../WorkspaceContext";
 import { DraftActions } from "../forms/DraftActions";
 
 gsap.registerPlugin(useGSAP);
@@ -98,16 +99,56 @@ function SourceCard({ citation, terms, active }: { citation: Citation; terms: st
   );
 }
 
+/* One tap marks an answer helpful or not; tapping again clears it. Shows how long the answer took. */
+function Feedback({ message, threadId }: { message: ChatMessage; threadId: number }) {
+  const { request } = useWorkspace();
+  const [rating, setRating] = useState<number | null>(message.rating);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function rate(value: 1 | -1) {
+    const next = rating === value ? null : value;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await request(`/chats/${threadId}/messages/${message.id}/rating/`, { method: "POST", json: { rating: next } });
+      setRating(next);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const button = "grid size-8 place-items-center rounded-[8px] text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-50 aria-pressed:bg-hover aria-pressed:text-ink";
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1">
+      <button type="button" className={button} aria-pressed={rating === 1} aria-label="Mark this answer helpful" title="Helpful" disabled={busy} onClick={() => void rate(1)}>
+        <ThumbsUp className="size-4" strokeWidth={1.5} />
+      </button>
+      <button type="button" className={button} aria-pressed={rating === -1} aria-label="Mark this answer not helpful" title="Not helpful" disabled={busy} onClick={() => void rate(-1)}>
+        <ThumbsDown className="size-4" strokeWidth={1.5} />
+      </button>
+      {failed && <span role="alert" className="ml-1 text-[13px] text-danger">Could not save</span>}
+      {message.response_ms !== null && message.response_ms !== undefined && (
+        <span className="ml-2 text-[12px] text-ink-3 tabular-nums">Answered in {(message.response_ms / 1000).toFixed(1)} s</span>
+      )}
+    </div>
+  );
+}
+
 export function AnswerMessage({
   message,
   question,
   provider,
   fresh,
+  threadId,
 }: {
   message: ChatMessage;
   question: string;
   provider: ProviderInfo | undefined;
   fresh: boolean;
+  threadId: number;
 }) {
   const [open, setOpen] = useState<number | null>(null);
 
@@ -124,6 +165,7 @@ export function AnswerMessage({
         </p>
         <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[24px] text-ink-2">{message.content}</p>
         <p className="mt-2 text-[13px] leading-[20px] text-ink-3">Answers only come from documents this account may open.</p>
+        <Feedback message={message} threadId={threadId} />
       </div>
     );
   }
@@ -140,7 +182,7 @@ export function AnswerMessage({
 
   const terms = queryTerms(question);
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-10">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:gap-10">
       <div className="min-w-0">
         <AnswerText message={message} animate={fresh} />
         {message.citations.length > 0 && (
@@ -159,6 +201,7 @@ export function AnswerMessage({
             {provider?.label ?? message.provider} · <span className="font-mono">{message.model}</span>
           </p>
         )}
+        <Feedback message={message} threadId={threadId} />
       </div>
       {message.citations.length > 0 && (
         <ul className="grid min-w-0 grid-cols-1 content-start gap-3" aria-label="Where the answer comes from">

@@ -1,0 +1,15 @@
+{
+  "person_months": 72,
+  "correct_pct": 100.0,
+  "wrong": [],
+  "accounts_frozen": {
+    "Person 2": "2026-04",
+    "Person 1": "2026-05",
+    "Person 3": "2026-05",
+    "Person 5": "2026-05",
+    "Person 6": "2026-08",
+    "Person 4": "2026-09"
+  },
+  "note": "Absences are counted with the same business-day function the workspace uses; expected values come from the generator.",
+  "seconds": 0.0
+}

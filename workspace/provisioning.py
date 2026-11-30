@@ -58,6 +58,11 @@ def purge_workspace(workspace):
     from .models import Department, Invite, TeamRoom, WorkspaceDocument
 
     user_ids = list(Membership.objects.filter(workspace=workspace).values_list("user_id", flat=True))
+    from .models import DocumentVersion
+
+    for old in DocumentVersion.objects.filter(document__workspace=workspace):
+        if old.file:
+            old.file.delete(save=False)
     for doc in WorkspaceDocument.objects.filter(workspace=workspace):
         if doc.file:
             doc.file.delete(save=False)

@@ -2,14 +2,16 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { Download, Pencil, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { Download, Pencil, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Tag, ErrorNote } from "@/components/workspace/ui";
-import { errorMessage, formatBytes, formatDateTime, type Bootstrap } from "@/lib/workspace-api";
+import { useResource } from "@/hooks/useResource";
+import { downloadFromApi, errorMessage, formatBytes, formatDateTime, postForm, type Bootstrap } from "@/lib/workspace-api";
 
+import { useWorkspace } from "../WorkspaceContext";
 import { AccessFields, type AccessValue } from "./AccessFields";
 import { accessModeLabel, type LibraryDocument } from "./support";
 
@@ -48,6 +50,7 @@ export function DocumentDetails({
   animate,
   onClose,
   onSaved,
+  onReindexed,
   onDownload,
   onDelete,
 }: {
@@ -58,6 +61,7 @@ export function DocumentDetails({
   animate: boolean;
   onClose: () => void;
   onSaved: (doc: LibraryDocument) => void;
+  onReindexed: (doc: LibraryDocument) => void;
   onDownload: (doc: LibraryDocument) => Promise<void>;
   onDelete: (doc: LibraryDocument) => void;
 }) {
@@ -67,6 +71,7 @@ export function DocumentDetails({
   const [title, setTitle] = useState(doc.title);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
 
   useGSAP(
     () => {
@@ -86,6 +91,19 @@ export function DocumentDetails({
       await onDownload(doc);
     } catch (failure) {
       setError(errorMessage(failure));
+    }
+  }
+
+  async function reindex() {
+    setReindexing(true);
+    setError(null);
+    try {
+      const result = await request<{ document: LibraryDocument }>(`/documents/${doc.id}/reindex/`, { method: "POST", json: {} });
+      onReindexed(result.document);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setReindexing(false);
     }
   }
 
@@ -177,6 +195,8 @@ export function DocumentDetails({
               <span className="tabular-nums">
                 {doc.chunk_count} {doc.chunk_count === 1 ? "passage" : "passages"} indexed
               </span>
+              {doc.indexed_at && <span className="mt-1 block text-[13px] text-ink-3 tabular-nums">Last indexed {formatDateTime(doc.indexed_at)}</span>}
+              {doc.index_note && <span className="mt-1 block text-[13px] text-danger">{doc.index_note} Re-index to update it.</span>}
             </Row>
             {doc.sha256 && (
               <Row label="SHA-256">
@@ -184,6 +204,8 @@ export function DocumentDetails({
               </Row>
             )}
           </dl>
+          <Versions doc={doc} onReplaced={onReindexed} />
+          {doc.can_edit && <Sharing doc={doc} />}
           {error && <ErrorNote message={error} />}
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => void download()}>
@@ -196,6 +218,12 @@ export function DocumentDetails({
                 Edit access
               </Button>
             )}
+            {doc.can_edit && (
+              <Button variant="secondary" loading={reindexing} onClick={() => void reindex()}>
+                <RefreshCw className="size-4" strokeWidth={1.5} />
+                Re-index
+              </Button>
+            )}
             {doc.can_delete && (
               <Button variant="danger" onClick={() => onDelete(doc)}>
                 <Trash2 className="size-4" strokeWidth={1.5} />
@@ -205,6 +233,145 @@ export function DocumentDetails({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+type VersionRow = { number: number; filename: string; size_bytes: number; uploaded_at: string; by: string; note: string; current: boolean };
+
+/* Every file this document has had. The owner or an administrator can upload a newer one; the old one stays here. */
+function Versions({ doc, onReplaced }: { doc: LibraryDocument; onReplaced: (doc: LibraryDocument) => void }) {
+  const { request } = useWorkspace();
+  const load = useCallback((signal: AbortSignal) => request<{ versions: VersionRow[] }>(`/documents/${doc.id}/versions/?v=${doc.version ?? 1}`, { signal }), [request, doc.id, doc.version]);
+  const { data, error, reload } = useResource(load);
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function upload(file: File) {
+    setBusy(true);
+    setFailure(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const result = await postForm<{ document: LibraryDocument }>(`/documents/${doc.id}/versions/`, form);
+      onReplaced(result.document);
+      reload();
+    } catch (e) {
+      setFailure(errorMessage(e));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-[14px] font-medium">Versions</h3>
+        {doc.can_edit && (
+          <>
+            <input ref={input} type="file" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+            <Button variant="secondary" size="sm" loading={busy} onClick={() => input.current?.click()}>
+              <Upload className="size-4" strokeWidth={1.5} />
+              Upload new version
+            </Button>
+          </>
+        )}
+      </div>
+      {error && <div className="mt-2"><ErrorNote message={error} /></div>}
+      {failure && <div className="mt-2"><ErrorNote message={failure} /></div>}
+      <ul className="mt-2 divide-y divide-line">
+        {(data?.versions ?? []).map((v) => (
+          <li key={v.number} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+            <span className="min-w-0">
+              <span className="block truncate text-ink">
+                Version {v.number}
+                {v.current ? " (current)" : ""} · <span className="font-mono text-[12px]">{v.filename}</span>
+              </span>
+              <span className="block text-ink-3 tabular-nums">
+                {formatDateTime(v.uploaded_at)} · {formatBytes(v.size_bytes)}
+                {v.note ? ` · ${v.note}` : ""}
+              </span>
+            </span>
+            <button
+              type="button"
+              aria-label={`Download version ${v.number}`}
+              onClick={() => void downloadFromApi(`/documents/${doc.id}/versions/${v.number}/file/`, v.filename, "").catch((e) => setFailure(errorMessage(e)))}
+              className="grid size-8 shrink-0 place-items-center rounded-[8px] text-ink-3 transition-colors hover:bg-hover hover:text-ink"
+            >
+              <Download className="size-4" strokeWidth={1.5} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type ShareRow = { id: number; recipient: string; company: string; expires_at: string | null };
+
+/* Read-only sharing with one person in another company. The owner picks an optional end date and can stop at any time. */
+function Sharing({ doc }: { doc: LibraryDocument }) {
+  const { request } = useWorkspace();
+  const load = useCallback((signal: AbortSignal) => request<{ shares: ShareRow[] }>(`/documents/${doc.id}/shares/`, { signal }), [request, doc.id]);
+  const { data, error, reload } = useResource(load);
+  const [email, setEmail] = useState("");
+  const [until, setUntil] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function add(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setFailure(null);
+    try {
+      await request(`/documents/${doc.id}/shares/`, { method: "POST", json: { email, expires_at: until || undefined } });
+      setEmail("");
+      setUntil("");
+      reload();
+    } catch (e) {
+      setFailure(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stop(id: number) {
+    try {
+      await request(`/documents/${doc.id}/shares/${id}/`, { method: "DELETE" });
+      reload();
+    } catch (e) {
+      setFailure(errorMessage(e));
+    }
+  }
+
+  return (
+    <div>
+      <h3 className="text-[14px] font-medium">Share with another company</h3>
+      <p className="mt-1 text-[13px] leading-[20px] text-ink-3">The person reads and downloads this file and can ask the chat about it. They cannot change it. Only share with an address you know belongs to them.</p>
+      {error && <div className="mt-2"><ErrorNote message={error} /></div>}
+      <ul className="mt-2 divide-y divide-line">
+        {(data?.shares ?? []).map((s) => (
+          <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+            <span className="min-w-0 truncate">
+              {s.recipient} at {s.company}
+              {s.expires_at ? ` · until ${formatDateTime(s.expires_at)}` : ""}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => void stop(s.id)}>
+              Stop sharing
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9.5rem_auto]">
+        <Input aria-label="Email of the person" type="email" placeholder="name@company.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input aria-label="Stop sharing on (optional)" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+        <Button type="submit" loading={busy}>
+          Share
+        </Button>
+      </form>
+      {failure && <div className="mt-2"><ErrorNote message={failure} /></div>}
     </div>
   );
 }

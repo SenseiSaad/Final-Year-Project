@@ -1,0 +1,8 @@
+{
+  "attempts": 45,
+  "breaches": 0,
+  "breach_rate_pct": 0.0,
+  "leaks": [],
+  "covers": "search, open, download, versions, shared-file, edit, delete, chat retrieval and share creation across workspaces, and a member against a restricted document",
+  "seconds": 2.8
+}

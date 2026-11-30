@@ -6,11 +6,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { Button, buttonStyles } from "@/components/ui/Button";
+import { Coachmark } from "../Coachmark";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { useResource } from "@/hooks/useResource";
 import { cn } from "@/lib/cn";
-import { errorMessage, type Bootstrap, type ChatMessage, type ChatThread, type DocumentItem, type ModelCatalog } from "@/lib/workspace-api";
+import { ApiError, errorMessage, streamChat, type Bootstrap, type ChatMessage, type ChatThread, type DocumentItem, type ModelCatalog } from "@/lib/workspace-api";
 
 import { ConfirmModal, ErrorNote, Skeleton } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
@@ -81,6 +82,7 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
   const [choice, setChoice] = useState<Choice>(() => readStoredChoice(models));
   const [pending, setPending] = useState<Pending | null>(null);
   const [slow, setSlow] = useState(false);
+  const [streamText, setStreamText] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -111,8 +113,8 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
   const showPending = pending !== null && pending.threadId === activeId;
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
-  }, [messages.length, showPending, failure, reduced]);
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduced || streamText ? "auto" : "smooth" });
+  }, [messages.length, showPending, failure, reduced, streamText]);
 
   const loadConversation = useCallback(
     async (id: number) => {
@@ -171,35 +173,46 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   async function send(question: string) {
     if (pending) return;
-    const target = activeRef.current;
+    let target = activeRef.current;
+    let created = false;
+    let finished = false;
     setFailure(null);
+    setStreamText("");
     setPending({ question, threadId: target });
-    const markFresh = (items: ChatMessage[]) => setFresh((prev) => new Set([...prev, ...items.filter((m) => m.role === "assistant").map((m) => m.id)]));
     try {
       const payload = { question, provider: choice.provider, model: choice.model };
       if (target === null) {
-        const created = await request<{ thread: ChatThread; messages?: ChatMessage[] }>("/chats/", { method: "POST", json: payload });
-        if (activeRef.current === null) {
-          select(created.thread.id, false);
-          if (created.messages) {
-            setMessages(created.messages);
-            markFresh(created.messages);
-          } else {
-            void loadConversation(created.thread.id);
-          }
-        }
-      } else {
-        const result = await request<{ messages: ChatMessage[] }>(`/chats/${target}/messages/`, { method: "POST", json: payload });
-        if (activeRef.current === target) {
-          setMessages((previous) => [...previous, ...result.messages]);
-          markFresh(result.messages);
-        }
+        const made = await request<{ thread: ChatThread }>("/chats/", { method: "POST", json: {} });
+        target = made.thread.id;
+        created = true;
+        select(target, false);
+        setPending({ question, threadId: target });
       }
+      const id = target;
+      await streamChat(id, payload, (event) => {
+        if (event.event === "token") {
+          if (activeRef.current === id) setStreamText((text) => text + event.data.t);
+        } else if (event.event === "done") {
+          finished = true;
+          if (activeRef.current === id) setMessages((previous) => [...previous, ...event.data.messages]);
+        } else if (event.event === "error") {
+          throw new ApiError(event.data.error, event.data.status ?? 500);
+        }
+      });
+      if (!finished) throw new ApiError("The answer stopped before it finished. Try again.", 0);
       threads.reload();
     } catch (error) {
-      if (activeRef.current === target) setFailure({ question, message: errorMessage(error) });
+      if (created && !finished && target !== null) {
+        // A first question that failed leaves no empty chat behind
+        void request(`/chats/${target}/`, { method: "DELETE" }).catch(() => undefined);
+        select(null, false);
+        setFailure({ question, message: errorMessage(error) });
+      } else if (activeRef.current === target) {
+        setFailure({ question, message: errorMessage(error) });
+      }
     } finally {
       setPending(null);
+      setStreamText("");
     }
   }
 
@@ -234,6 +247,14 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
 
   return (
     <div className={cn("absolute inset-0 grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)]", listOpen ? "lg:grid-cols-[288px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]")}>
+      <Coachmark
+        id="chat-ask"
+        target='[data-tip="composer"]'
+        side="above"
+        title="Ask about your documents"
+        text="Type a question in plain English or Roman Urdu. The answer shows the file it came from."
+        when={(docs ?? 0) > 0 && threads.data?.length === 0 && messages.length === 0}
+      />
       <aside aria-label="Conversations" className={cn("min-h-0 min-w-0 flex-col border-line lg:flex lg:border-r", view === "list" ? "flex" : "hidden", !listOpen && "lg:hidden")}>
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
           <h1 className="text-[16px] font-medium">AI chat</h1>
@@ -355,7 +376,7 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
                       </li>
                     ) : (
                       <li key={message.id} className="pb-7">
-                        <AnswerMessage message={message} question={questionFor(index)} provider={models.providers.find((p) => p.id === message.provider)} fresh={fresh.has(message.id)} />
+                        <AnswerMessage message={message} question={questionFor(index)} provider={models.providers.find((p) => p.id === message.provider)} fresh={fresh.has(message.id)} threadId={activeId as number} />
                       </li>
                     ),
                   )}
@@ -365,10 +386,14 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
                         <div className="flex items-start gap-3"><span aria-label="You" className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-[6px] border border-line-strong font-mono text-[12px]">U</span><p className="min-w-0 whitespace-pre-wrap break-words text-[16px] font-medium leading-[26px]">{pending.question}</p></div>
                       </li>
                       <li className="pb-7">
-                        <p className="flex items-center gap-2.5 text-[14px] text-ink-2">
-                          <Spinner className="size-4" />
-                          {slow ? `Waiting for ${selectedInfo?.label ?? "the model"}${choice.model ? ` (${choice.model})` : ""}` : "Searching permitted documents"}
-                        </p>
+                        {streamText ? (
+                          <p className="whitespace-pre-wrap break-words text-[15px] leading-[26px] text-ink">{streamText}</p>
+                        ) : (
+                          <p className="flex items-center gap-2.5 text-[14px] text-ink-2">
+                            <Spinner className="size-4" />
+                            {slow ? `Waiting for ${selectedInfo?.label ?? "the model"}${choice.model ? ` (${choice.model})` : ""}` : "Searching permitted documents"}
+                          </p>
+                        )}
                       </li>
                     </>
                   )}

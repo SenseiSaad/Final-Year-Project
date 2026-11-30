@@ -52,6 +52,7 @@ export function Composer({
 
   return (
     <form
+      data-tip="composer"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

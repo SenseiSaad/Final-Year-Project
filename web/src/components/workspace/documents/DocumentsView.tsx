@@ -2,11 +2,12 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ArrowDown, Download, FileText, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, Download, FileText, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { Coachmark } from "../Coachmark";
 import { Cite } from "@/components/ui/Cite";
 import { Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
@@ -63,6 +64,7 @@ function Library({ boot }: { boot: Bootstrap }) {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<LibraryDocument | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [reindexBusy, setReindexBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<number>>(new Set());
@@ -207,6 +209,21 @@ function Library({ boot }: { boot: Bootstrap }) {
     }
   }
 
+  const stale = (library.data ?? []).filter((doc) => doc.index_note);
+
+  async function reindexAll() {
+    setReindexBusy(true);
+    try {
+      const result = await request<{ reindexed: number; failed: { id: number; title: string; error: string }[] }>("/documents/reindex/", { method: "POST", json: {} });
+      notify(result.failed.length ? `Re-indexed ${result.reindexed}, ${result.failed.length} failed: ${result.failed[0].title}. ${result.failed[0].error}` : `Re-indexed ${result.reindexed} ${result.reindexed === 1 ? "document" : "documents"}`, result.failed.length ? "error" : undefined);
+      library.reload();
+    } catch (error) {
+      notify(errorMessage(error), "error");
+    } finally {
+      setReindexBusy(false);
+    }
+  }
+
   function sortBy(key: SortKey) {
     setSort((current) => (current.key === key ? { key, dir: current.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "title" ? "asc" : "desc" }));
   }
@@ -238,6 +255,11 @@ function Library({ boot }: { boot: Bootstrap }) {
         setRemoveError(null);
         setRemoving(doc);
       }}
+      onReindexed={(doc) => {
+        library.setData((previous) => (previous ?? []).map((item) => (item.id === doc.id ? doc : item)));
+        notify("Document re-indexed");
+        library.reload();
+      }}
       onSaved={(doc) => {
         library.setData((previous) => (previous ?? []).map((item) => (item.id === doc.id ? doc : item)));
         notify("Access saved");
@@ -250,12 +272,34 @@ function Library({ boot }: { boot: Bootstrap }) {
     <Page>
       <PageHeader title="Documents" description="Files you can open, who else can read each one, and how many passages are indexed." />
 
+      <Coachmark
+        id="documents-upload"
+        target='[data-tip="upload"] button'
+        title="Start by adding a document"
+        text="Upload a policy, handbook or slide deck. Answers in the chat come only from files you add here."
+        when={!!library.data && library.data.length === 0 && boot.user.role.permissions.some((p) => p === "*" || p === "documents.upload")}
+      />
       <section aria-labelledby="upload-title" className="mt-8">
         <h2 id="upload-title" className="mb-3 text-[16px] font-medium">
           Upload
         </h2>
         <Uploader boot={boot} persona={persona} onUploaded={onUploaded} focusRequest={uploadFocus} />
       </section>
+
+      {stale.length > 0 && (
+        <div role="status" className="mt-8 flex flex-wrap items-center gap-3 rounded-[12px] border border-line-strong bg-surface px-4 py-3 text-[14px]">
+          <RefreshCw className="size-4 shrink-0 text-ink-2" strokeWidth={1.5} />
+          <p className="min-w-0 flex-1 text-ink-2">
+            {stale.length} {stale.length === 1 ? "document was" : "documents were"} indexed with older settings. {stale[0].index_note}{" "}
+            {boot.capabilities.upload_scope ? "Re-index them so searches use the current index." : "Open a document you own and choose Re-index."}
+          </p>
+          {boot.capabilities.upload_scope && (
+            <Button size="sm" loading={reindexBusy} onClick={() => void reindexAll()}>
+              Re-index all
+            </Button>
+          )}
+        </div>
+      )}
 
       <section aria-labelledby="library-title" className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-3">

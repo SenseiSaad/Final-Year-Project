@@ -17,12 +17,14 @@ export function Fact({ value, label }: { value: string; label: string }) {
 export function LegalPage({
   title,
   effective,
+  dateLabel = "Effective",
   intro,
   sections,
   children,
 }: {
   title: string;
   effective: string;
+  dateLabel?: string;
   intro: string;
   sections: { id: string; label: string }[];
   children: ReactNode;
@@ -34,7 +36,7 @@ export function LegalPage({
           {title}
         </h1>
         <p data-reveal className="mt-6 text-[14px] text-ink-3">
-          Effective <Fact value={effective} label="Date" />
+          {dateLabel} <Fact value={effective} label="Date" />
         </p>
       </header>
       <div className="mt-12 grid gap-12 lg:grid-cols-[220px_minmax(0,44rem)] lg:gap-20">

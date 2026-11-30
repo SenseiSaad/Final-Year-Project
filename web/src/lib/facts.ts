@@ -38,7 +38,7 @@ function loadTomlConfig(): Config {
 const config = loadTomlConfig();
 
 export const facts = {
-  maxFileMb: config.uploads?.max_file_mb ?? 10,
+  maxFileMb: config.uploads?.max_file_mb ?? 50,
   maxFailedLogins: config.auth?.max_failed_logins ?? 5,
   lockoutMinutes: config.auth?.lockout_minutes ?? 15,
   topK: config.rag?.top_k ?? 4,

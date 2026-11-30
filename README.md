@@ -56,6 +56,29 @@ Set these in `.env` for Django. The browser never sees keys; the chat shows a cl
 
 Questions and retrieved passages are sent to Gemini and Hosted. The UI asks for confirmation when switching to them. `DOCUTRUST_AI_PROVIDER` sets the default.
 
+### Search, meetings and attendance settings
+
+| Setting | What it does |
+|---|---|
+| `DOCUTRUST_EMBED_MODEL` | Ollama embedding model for vector search (for example `nomic-embed-text`, or `bge-m3` for Roman Urdu). Empty means keyword search only. After changing it, use Re-index all on the Documents page. |
+| `DOCUTRUST_EMBED_MIN_COSINE` | Similarity below this counts as unrelated. Default `0.5`, measured with nomic-embed-text. |
+| `DOCUTRUST_MEETING_TZ` | Time zone for meetings asked for in chat. Default `Asia/Karachi`. |
+| `DOCUTRUST_GCAL_ACCESS_TOKEN`, `DOCUTRUST_GCAL_CALENDAR_ID` | When set, meetings are added to Google Calendar. Without them they are recorded here and no calendar event is made. Not tested against a live Google account. |
+
+OCR for images and scanned PDFs needs `tesseract` on the server (`sudo apt install tesseract-ocr tesseract-ocr-urd`). Without it those uploads are refused with a clear message.
+
+Evaluation data, scripts and results are in `eval/` (see `eval/README.md`): `python manage.py eval_run`.
+
+### Workspace limits
+
+Each workspace has its own allowance, shown on the Usage page for Owners and Admins. Defaults are set in `.env` and can be overridden per workspace in the Django admin.
+
+| Setting | Default |
+|---|---|
+| `DOCUTRUST_LIMIT_DOCUMENTS` | 50 documents |
+| `DOCUTRUST_LIMIT_STORAGE_MB` | 500 MB |
+| `DOCUTRUST_LIMIT_QUESTIONS_PER_DAY` | 200 questions, resets at midnight UTC |
+
 ### Supported files and limits
 
 PDF (with a text layer), DOCX, Markdown and TXT, up to `uploads.max_file_mb` in `config.toml` (10 MB; override with `DOCUTRUST_MAX_UPLOAD_BYTES`) and 500 documents in total (`DOCUTRUST_MAX_DOCUMENTS`). Scanned PDFs are not OCR'd.

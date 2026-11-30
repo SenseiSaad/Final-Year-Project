@@ -4,8 +4,8 @@ import { Fragment, useSyncExternalStore, type ReactNode } from "react";
 
 import type { DocumentItem } from "@/lib/workspace-api";
 
-/* The API also sends these two fields; the shared type does not list them */
-export type LibraryDocument = DocumentItem & { sha256?: string; mime_type?: string };
+/* The API also sends these fields; the shared type does not list them */
+export type LibraryDocument = DocumentItem & { sha256?: string; mime_type?: string; indexed_at?: string | null; index_note?: string; version?: number };
 
 const desktopQuery = "(min-width: 1024px)";
 

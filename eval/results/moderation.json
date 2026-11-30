@@ -1,0 +1,10 @@
+{
+  "messages": 80,
+  "precision_pct": 100.0,
+  "recall_pct": 100.0,
+  "kind_correct_of_flagged_pct": 100.0,
+  "false_alarms": 0,
+  "missed": 0,
+  "errors_sample": [],
+  "seconds": 0.0
+}

@@ -18,6 +18,11 @@ import {
   UserPlus,
   X,
   type LucideIcon,
+  ChartNoAxesColumn,
+  Share2,
+  Sparkles,
+  History,
+  ScanSearch,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -49,6 +54,7 @@ function useNav(): NavItem[][] {
       { href: "/workspace/chat", label: "AI chat", icon: MessageSquare, show: true },
       { href: "/workspace/team", label: "Team chat", icon: MessagesSquare, show: true },
       { href: "/workspace/documents", label: "Documents", icon: FileText, show: true },
+      { href: "/workspace/shared", label: "Shared with me", icon: Share2, show: true },
     ],
     [
       { href: "/workspace/notes", label: "Notes", icon: NotebookPen, show: true },
@@ -58,8 +64,12 @@ function useNav(): NavItem[][] {
     ],
     [
       { href: "/workspace/account", label: "Account", icon: UserRound, show: true },
+      { href: "/workspace/activity", label: "My activity", icon: History, show: true },
       { href: "/workspace/members", label: "Members", icon: UserPlus, show: !!(caps?.manage_members || caps?.invite_members) },
       { href: "/workspace/people", label: "People and roles", icon: Users, show: !!(caps?.manage_members || caps?.manage_roles || caps?.manage_departments) },
+      { href: "/workspace/ai-settings", label: "AI settings", icon: Sparkles, show: !!caps?.manage_ai },
+      { href: "/workspace/usage", label: "Usage", icon: ChartNoAxesColumn, show: !!caps?.view_usage },
+      { href: "/workspace/member-activity", label: "Member activity", icon: ScanSearch, show: !!caps?.view_audit },
       { href: "/workspace/audit", label: "Audit log", icon: ShieldCheck, show: !!caps?.view_audit },
     ],
   ].map((group) => group.filter((item) => item.show)).filter((group) => group.length);

@@ -1,13 +1,13 @@
 "use client";
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useResource } from "@/hooks/useResource";
 import { cn } from "@/lib/cn";
-import { errorMessage, formatTime, type AttendanceRecord, type AttendanceView as View } from "@/lib/workspace-api";
+import { API_BASE, ApiError, errorMessage, formatTime, type AttendanceRecord, type AttendanceView as View } from "@/lib/workspace-api";
 
 import { Card, EmptyState, ErrorNote, Page, PageHeader, Skeleton, Avatar } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
@@ -107,6 +107,7 @@ function Loaded({
   return (
     <>
       {!viewed && <TodayCard record={data.mine_today} onDone={reload} />}
+      <Standing summary={data.summary} month={month} />
       <section className="grid gap-4" aria-busy={busy}>
         {viewed && (
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -132,6 +133,7 @@ function Loaded({
         <Records records={records} />
       </section>
       {data.people.length > 0 && <Team data={data} selected={member} onSelect={setMember} />}
+      {data.can_evaluate && !viewed && <Admin month={month} onDone={reload} />}
     </>
   );
 }
@@ -142,6 +144,16 @@ function TodayCard({ record, onDone }: { record: AttendanceRecord | null; onDone
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const out = Boolean(record && !record.check_out);
+  const scanned = useRef(false);
+
+  // Opening the page from the workplace QR code (?checkin=1) checks the person in once
+  useEffect(() => {
+    if (scanned.current || record || new URLSearchParams(window.location.search).get("checkin") !== "1") return;
+    scanned.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    void act();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record]);
 
   async function act() {
     setBusy(true);
@@ -297,5 +309,129 @@ function Team({ data, selected, onSelect }: { data: View; selected: number | nul
         </ul>
       </Card>
     </section>
+  );
+}
+
+/* This month's absences and strikes for the person being viewed */
+function Standing({ summary, month }: { summary: View["summary"]; month: string }) {
+  const n = summary.absent_days.length;
+  const frozen = summary.status === "frozen";
+  return (
+    <Card className="grid gap-4 p-5 sm:grid-cols-3 sm:p-6">
+      <div>
+        <p className="text-[13px] text-ink-3">Absences in {monthLabel(month)}</p>
+        <p className="mt-1 text-[20px] font-medium tabular-nums">{n}</p>
+        <p className="mt-0.5 text-[13px] text-ink-3">Business days with no check-in, up to yesterday. {summary.absences_per_strike} or more adds a strike.</p>
+      </div>
+      <div>
+        <p className="text-[13px] text-ink-3">Strikes</p>
+        <p className="mt-1 text-[20px] font-medium tabular-nums">
+          {summary.strikes} of {summary.strikes_to_freeze}
+        </p>
+        <p className="mt-0.5 text-[13px] text-ink-3">At {summary.strikes_to_freeze} the account is frozen until an administrator restores it.</p>
+      </div>
+      <div>
+        <p className="text-[13px] text-ink-3">Account</p>
+        <p className={cn("mt-1 text-[20px] font-medium", frozen && "text-danger")}>{frozen ? "Frozen" : summary.status === "active" ? "Active" : "Deactivated"}</p>
+      </div>
+    </Card>
+  );
+}
+
+type Evaluation = { id: number; name: string; absences: number; strikes: number; strike_added: boolean; frozen: boolean; already_done: boolean };
+
+/* Owners and Admins: the workplace QR code and the monthly strike evaluation */
+function Admin({ month, onDone }: { month: string; onDone: () => void }) {
+  const { request } = useWorkspace();
+  const { notify } = useToast();
+  const [qr, setQr] = useState<string | null>(null);
+  const [qrError, setQrError] = useState<string | null>(null);
+  const [results, setResults] = useState<Evaluation[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let url: string | null = null;
+    let live = true;
+    fetch(`${API_BASE}/api/workspace/attendance/qr/`, { credentials: "include", headers: { "X-Requested-With": "docutrust" } })
+      .then((response) => (response.ok ? response.blob() : Promise.reject(new ApiError("The QR code could not be made.", response.status))))
+      .then((blob) => {
+        if (!live) return;
+        url = URL.createObjectURL(blob);
+        setQr(url);
+      })
+      .catch((failure) => live && setQrError(errorMessage(failure)));
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, []);
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await request<{ results: Evaluation[] }>("/attendance/evaluate/", { method: "POST", json: { month } });
+      setResults(result.results);
+      const added = result.results.filter((r) => r.strike_added).length;
+      notify(added ? `${added} ${added === 1 ? "strike" : "strikes"} added` : "No strikes this month");
+      onDone();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+      <Card className="p-5">
+        <h2 className="text-[16px] font-medium">Workplace QR code</h2>
+        <p className="mt-1 text-[13px] leading-[20px] text-ink-2">Print it and put it up. Opening it while signed in checks the person in.</p>
+        {qr ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={qr} alt="QR code that opens the attendance page and checks in" className="mt-4 size-44 rounded-[8px] bg-white p-2" />
+        ) : qrError ? (
+          <div className="mt-4"><ErrorNote message={qrError} /></div>
+        ) : (
+          <Skeleton className="mt-4 size-44" />
+        )}
+      </Card>
+      <Card className="p-5">
+        <h2 className="text-[16px] font-medium">Monthly evaluation</h2>
+        <p className="mt-1 max-w-[40rem] text-[13px] leading-[20px] text-ink-2">
+          Counts each member&apos;s absences for {monthLabel(month)}. Three or more adds a strike, and three strikes freeze the account. Running the same month again changes nothing. Owners are never struck.
+        </p>
+        <div className="mt-4">
+          <Button loading={busy} onClick={() => void run()}>
+            Run evaluation for {monthLabel(month)}
+          </Button>
+        </div>
+        {error && <div className="mt-3"><ErrorNote message={error} /></div>}
+        {results && (
+          <table className="mt-4 w-full text-left text-[14px]">
+            <caption className="sr-only">Evaluation results</caption>
+            <thead>
+              <tr className="h-9 border-b border-line text-[13px] text-ink-3">
+                <th scope="col" className="font-normal">Member</th>
+                <th scope="col" className="text-right font-normal">Absences</th>
+                <th scope="col" className="text-right font-normal">Strikes</th>
+                <th scope="col" className="pl-4 font-normal">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((r) => (
+                <tr key={r.id} className="h-10 border-b border-line last:border-0">
+                  <td className="truncate pr-3">{r.name}</td>
+                  <td className="text-right tabular-nums">{r.absences}</td>
+                  <td className="text-right tabular-nums">{r.strikes}</td>
+                  <td className="pl-4 text-ink-2">{r.frozen ? "Frozen" : r.strike_added ? "Strike added" : r.already_done ? "Already evaluated" : "None"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </div>
   );
 }

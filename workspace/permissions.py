@@ -15,11 +15,14 @@ PERMISSIONS = [
     ("users.manage_scoped", "Manage own team", "Manage members of the departments they manage and their reports."),
     ("roles.edit", "Edit roles", "Create roles and change their permissions."),
     ("audit.view", "View audit log", "Open the audit log, person timelines and integrity checks."),
+    ("usage.view", "View usage and limits", "Open the usage page: questions, storage, documents and workspace limits."),
+    ("ai.settings", "Manage AI settings", "Choose the default model and whether cloud models may be used."),
+    ("workspace.manage", "Manage the workspace", "Edit the organization details and delete the workspace. Held only by the Owner."),
     ("announcements.manage", "Manage announcements", "Post, pin and remove workspace announcements."),
 ]
 ALL_KEYS = {key for key, _label, _desc in PERMISSIONS}
 # Permissions that may be granted to any role (delegation) but never implied by rank.
-DELEGABLE = {"audit.view"}
+DELEGABLE = {"audit.view", "usage.view", "ai.settings"}
 
 OWNER = "owner"
 
@@ -31,7 +34,7 @@ ROLE_DEFS = {
         [
             "documents.view_all", "documents.upload", "documents.manage", "rooms.create", "rooms.post",
             "rooms.view_all", "chat.use", "departments.manage", "users.invite", "users.manage",
-            "roles.edit", "audit.view", "announcements.manage",
+            "roles.edit", "audit.view", "usage.view", "ai.settings", "announcements.manage",
         ],
     ),
     "manager": (

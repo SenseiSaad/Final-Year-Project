@@ -11,6 +11,7 @@ import { downloadFromApi, errorMessage, type Account } from "@/lib/workspace-api
 
 import { Card, ErrorNote, Page, PageHeader, Skeleton } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
+import { WorkspaceCard } from "./WorkspaceCard";
 
 type Editable = Pick<Account, "display_name" | "email" | "phone" | "designation" | "employee_id" | "address">;
 
@@ -38,6 +39,7 @@ export function AccountView() {
         <>
           <Profile account={resource.data} onSaved={(account) => resource.setData(() => account)} />
           <YourData />
+          <WorkspaceCard />
         </>
       )}
     </Page>

@@ -5,12 +5,18 @@ import os
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.utils import timezone
 
 from . import providers
 from .audit import append_audit
-from .models import AIMessage, DocumentChunk, WorkspaceDocument
+from . import usage
+from .models import AIMessage, DocumentChunk, DocumentVersion, WorkspaceDocument
 from .policies import AccessScope, accessible_documents
+from .shares import shared_document_ids
 from .retrieval import (
+    embed_document_chunks,
+    index_signature,
+    signature_note,
     ALLOWED_EXTENSIONS,
     MIME_BY_EXTENSION,
     UNSUPPORTED_MESSAGE,
@@ -21,7 +27,6 @@ from .retrieval import (
     split_chunks,
 )
 
-DEFAULT_MAX_DOCUMENTS = 500
 
 
 def _configured_upload_bytes():
@@ -31,7 +36,7 @@ def _configured_upload_bytes():
 
         return int(float(load_config()["uploads"]["max_file_mb"]) * 1024 * 1024)
     except Exception:
-        return 10 * 1024 * 1024
+        return 50 * 1024 * 1024
 
 
 def _env_int(name, default):
@@ -45,10 +50,6 @@ def max_upload_bytes():
     return _env_int("DOCUTRUST_MAX_UPLOAD_BYTES", _configured_upload_bytes())
 
 
-def max_documents():
-    return _env_int("DOCUTRUST_MAX_DOCUMENTS", DEFAULT_MAX_DOCUMENTS)
-
-
 def _size_message(limit):
     return f"The file is larger than the {limit / (1024 * 1024):g} MB limit."
 
@@ -59,17 +60,19 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise ValueError(UNSUPPORTED_MESSAGE)
-    if WorkspaceDocument.objects.filter(workspace_id=actor.workspace_id).count() >= max_documents():
-        raise ValueError("This demo workspace has reached its document limit. Delete a document first.")
     limit = max_upload_bytes()
     if uploaded_file.size > limit:
         raise ValueError(_size_message(limit))
     content = uploaded_file.read(limit + 1)
     if len(content) > limit:
         raise ValueError(_size_message(limit))
+    try:
+        usage.check_upload(actor.persona.workspace, len(content))
+    except usage.LimitReached as exc:
+        raise ValueError(str(exc)) from None
     chunks = split_chunks(extract_text(filename, content))
     if not chunks:
-        raise ValueError("No readable text was found in this file. Scanned PDFs need a text layer.")
+        raise ValueError("No readable text was found in this file.")
 
     document = WorkspaceDocument(
             workspace_id=actor.workspace_id,
@@ -78,6 +81,8 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
         mime_type=MIME_BY_EXTENSION[ext],
         size_bytes=len(content),
         sha256=hashlib.sha256(content).hexdigest(),
+        index_signature=index_signature(),
+        indexed_at=timezone.now(),
         owner=actor.persona,
         owner_label=actor.label,
         department=department,
@@ -109,18 +114,93 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
         if stored_name:
             document.file.storage.delete(stored_name)
         raise
+    if not embed_document_chunks(document):
+        document.index_signature = index_signature(embedded=False)
+        document.save(update_fields=["index_signature"])
+    return document
+
+
+def reindex_document(actor, document):
+    """Read the stored file again and rebuild its passages with the current settings."""
+    try:
+        with document.file.open("rb") as handle:
+            content = handle.read()
+    except (FileNotFoundError, ValueError, OSError):
+        raise ValueError("The stored file could not be found.") from None
+    chunks = split_chunks(extract_text(document.original_filename, content))
+    if not chunks:
+        raise ValueError("No readable text was found in this file.")
+    before = document.chunks.count()
+    note = signature_note(document.index_signature)
+    with transaction.atomic():
+        document.chunks.all().delete()
+        DocumentChunk.objects.bulk_create(
+            DocumentChunk(document=document, index=i, text=text, page_number=page) for i, text, page in chunks
+        )
+        document.index_signature = index_signature()
+        document.indexed_at = timezone.now()
+        document.save(update_fields=["index_signature", "indexed_at", "updated_at"])
+    if not embed_document_chunks(document):
+        document.index_signature = index_signature(embedded=False)
+        document.save(update_fields=["index_signature"])
+    with transaction.atomic():
+        append_audit(actor, "document.reindex", "document", document.pk, {
+            "title": document.title, "chunks_before": before, "chunks_after": len(chunks), "reason": note or "Requested by hand.",
+        })
+    return len(chunks)
+
+
+def new_version(actor, document, uploaded_file, note=""):
+    """Replace a document's file with a newer one. The old file is kept as an earlier version and the passages are rebuilt."""
+    filename = os.path.basename(uploaded_file.name or "upload")[:255]
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise ValueError(UNSUPPORTED_MESSAGE)
+    limit = max_upload_bytes()
+    content = uploaded_file.read(limit + 1)
+    if len(content) > limit:
+        raise ValueError(_size_message(limit))
+    try:
+        usage.check_upload(actor.persona.workspace, len(content), replacing=False, new_document=False)
+    except usage.LimitReached as exc:
+        raise ValueError(str(exc)) from None
+    chunks = split_chunks(extract_text(filename, content))
+    if not chunks:
+        raise ValueError("No readable text was found in this file.")
+    old_number = document.version_number
+    with transaction.atomic():
+        DocumentVersion.objects.create(
+            document=document, number=old_number, file=document.file.name, original_filename=document.original_filename,
+            mime_type=document.mime_type, size_bytes=document.size_bytes, sha256=document.sha256,
+            created_by_label=document.owner_label, note=note[:200], uploaded_at=document.updated_at,
+        )
+        document.chunks.all().delete()
+        document.file = None
+        document.file.save(filename, ContentFile(content), save=False)
+        document.original_filename, document.mime_type = filename, MIME_BY_EXTENSION[ext]
+        document.size_bytes, document.sha256 = len(content), hashlib.sha256(content).hexdigest()
+        document.version_number = old_number + 1
+        document.index_signature, document.indexed_at = index_signature(), timezone.now()
+        document.save()
+        DocumentChunk.objects.bulk_create(DocumentChunk(document=document, index=i, text=text, page_number=page) for i, text, page in chunks)
+        append_audit(actor, "document.version", "document", document.pk, {"title": document.title, "from": old_number, "to": old_number + 1, "filename": filename, "chunks": len(chunks)})
+    if not embed_document_chunks(document):
+        document.index_signature = index_signature(embedded=False)
+        document.save(update_fields=["index_signature"])
     return document
 
 
 def delete_document(actor, document):
     details = {"title": document.title, "filename": document.original_filename}
     storage, name = document.file.storage, document.file.name
+    old_names = [v.file.name for v in document.versions.all() if v.file]
     with transaction.atomic():
         pk = document.pk
         document.delete()
         append_audit(actor, "document.delete", "document", pk, details)
-    if name:
-        storage.delete(name)
+    for stored in [name, *old_names]:
+        if stored:
+            storage.delete(stored)
 
 
 def search_documents(actor, query, limit=10):
@@ -162,12 +242,13 @@ def citation(index, chunk):
     }
 
 
-def ask(actor, thread, question, provider, model):
-    """Retrieve from permitted documents, answer with the chosen provider, persist and audit."""
-    docs = accessible_documents(actor)
+def prepare_ask(actor, question, provider, model):
+    """Find the permitted passages for a question. Nothing is written yet."""
+    docs = list(accessible_documents(actor))
+    shared = shared_document_ids(actor.persona)
     # One passage keeps the 135M local model inside the demo's reply budget.
     limit = 1 if provider == "local" else 5
-    ranked = rank_chunks(permitted_chunks([d.pk for d in docs]), question, limit=limit)
+    ranked = rank_chunks(permitted_chunks([d.pk for d in docs] + shared), question, limit=limit)
     sources = [chunk for _score, chunk in ranked]
     audit = {
         "question": question,
@@ -175,27 +256,25 @@ def ask(actor, thread, question, provider, model):
         "model": model,
         "sources": [{"document_id": c.document_id, "title": c.document.title} for c in sources],
     }
+    return sources, audit
 
+
+def audit_failure(actor, thread, audit, outcome):
+    append_audit(actor, "chat.question", "chat", thread.pk, {**audit, "outcome": outcome})
+
+
+def finish_ask(actor, thread, question, provider, model, sources, text, audit, first_token_ms=None):
+    """Turn the model's text (or the lack of sources) into a stored answer or refusal."""
     answer, citations, status = providers.REFUSAL_MESSAGE, [], AIMessage.Status.REFUSED
-    if sources:
-        try:
-            text = providers.generate_answer(provider, model, question, sources)
-        except providers.ProviderUnavailable:
-            append_audit(actor, "chat.question", "chat", thread.pk, {**audit, "outcome": "provider_unavailable"})
-            raise
-        except providers.ProviderFailure:
-            append_audit(actor, "chat.question", "chat", thread.pk, {**audit, "outcome": "provider_error"})
-            raise
-        if not is_refusal(text):
-            answer, status = text, AIMessage.Status.ANSWERED
-            citations = [citation(i, chunk) for i, chunk in enumerate(sources, start=1)]
-
+    if sources and text is not None and not is_refusal(text):
+        answer, status = text, AIMessage.Status.ANSWERED
+        citations = [citation(i, chunk) for i, chunk in enumerate(sources, start=1)]
     with transaction.atomic():
         first = not thread.messages.exists()
         user_message = AIMessage.objects.create(thread=thread, kind=AIMessage.Kind.USER, content=question)
         reply = AIMessage.objects.create(
             thread=thread, kind=AIMessage.Kind.ASSISTANT, content=answer, status=status,
-            citations=citations, provider=provider, model=model,
+            citations=citations, provider=provider, model=model, first_token_ms=first_token_ms,
         )
         thread.provider, thread.model = provider, model
         if first:
@@ -205,3 +284,19 @@ def ask(actor, thread, question, provider, model):
             **audit, "outcome": status.value, "cited": [c["title"] for c in citations],
         })
     return user_message, reply
+
+
+def ask(actor, thread, question, provider, model):
+    """Retrieve from permitted documents, answer with the chosen provider, persist and audit."""
+    sources, audit = prepare_ask(actor, question, provider, model)
+    text = None
+    if sources:
+        try:
+            text = providers.generate_answer(provider, model, question, sources)
+        except providers.ProviderUnavailable:
+            audit_failure(actor, thread, audit, "provider_unavailable")
+            raise
+        except providers.ProviderFailure:
+            audit_failure(actor, thread, audit, "provider_error")
+            raise
+    return finish_ask(actor, thread, question, provider, model, sources, text, audit)

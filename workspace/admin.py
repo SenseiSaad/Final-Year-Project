@@ -11,11 +11,18 @@ from .models import (
     Note,
     TeamMessage,
     TeamRoom,
+    Workspace,
     WorkspaceDocument,
     WorkspaceRole,
 )
 
 admin.site.register([Department, WorkspaceRole, Membership, TeamRoom, Note])
+
+
+@admin.register(Workspace)
+class WorkspaceAdmin(admin.ModelAdmin):
+    list_display = ("name", "kind", "website", "expected_size", "created_at")
+    fields = ("name", "kind", "website", "expected_size", "is_protected", "limit_documents", "limit_storage_mb", "limit_questions_per_day")
 
 
 @admin.register(Announcement)

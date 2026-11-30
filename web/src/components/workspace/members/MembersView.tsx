@@ -162,15 +162,15 @@ export function MembersView() {
                       <span className="text-ink-2">{m.department?.name ?? "None"}</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">{m.status === "active" ? <Tag>Active</Tag> : <Tag tone="danger">Deactivated</Tag>}</td>
+                  <td className="px-4 py-3">{m.status === "active" ? <Tag>Active</Tag> : <Tag tone="danger">{m.status === "frozen" ? "Frozen" : "Deactivated"}</Tag>}</td>
                   <td className="px-4 py-3 text-right">
                     {editable && (
                       <Button
                         variant={m.status === "active" ? "danger" : "secondary"}
                         size="sm"
-                        onClick={() => void act(() => request(`/members/${m.id}/${m.status === "active" ? "deactivate" : "reactivate"}/`, { method: "POST", json: {} }), m.status === "active" ? "Deactivated" : "Reactivated")}
+                        onClick={() => void act(() => request(`/members/${m.id}/${m.status === "active" ? "deactivate" : "reactivate"}/`, { method: "POST", json: {} }), m.status === "active" ? "Deactivated" : m.status === "frozen" ? "Restored" : "Reactivated")}
                       >
-                        {m.status === "active" ? "Deactivate" : "Reactivate"}
+                        {m.status === "active" ? "Deactivate" : m.status === "frozen" ? "Restore" : "Reactivate"}
                       </Button>
                     )}
                   </td>

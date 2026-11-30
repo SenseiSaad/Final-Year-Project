@@ -6,10 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Field";
+import { Input, Select } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
 import { useResource } from "@/hooks/useResource";
-import { errorMessage, type AuditPerson } from "@/lib/workspace-api";
+import { downloadAuditCsv, errorMessage, type AuditPerson } from "@/lib/workspace-api";
 
 import { Card, EmptyState, ErrorNote, Page, PageHeader, Skeleton } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
@@ -65,6 +65,12 @@ function Ledger() {
   const [version, setVersion] = useState(0);
   const [person, setPerson] = useState<AuditPerson | null>(null);
   const [type, setType] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [search, setSearch] = useState("");
+  const [needle, setNeedle] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [phase, setPhase] = useState<"idle" | "running">("idle");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -76,6 +82,23 @@ function Ledger() {
   const summary = useResource(loadSummary);
 
   useEffect(() => () => mmRef.current?.revert(), []);
+
+  const query = new URLSearchParams(
+    Object.entries({ type, from, to, q: needle }).filter(([, value]) => value),
+  ).toString();
+
+  async function exportCsv() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await downloadAuditCsv(query);
+      setVersion((value) => value + 1);
+    } catch (error) {
+      setExportError(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   /* A quick check-down over the rows on screen, 20ms apart, then the verdict */
   function playChecks(result: Verify) {
@@ -246,32 +269,58 @@ function Ledger() {
               Show all entries
             </Button>
           ) : (
-            <div className="w-full sm:w-60">
-              <label htmlFor="audit-type" className="sr-only">
-                Filter entries by type
-              </label>
-              <Select
-                id="audit-type"
-                value={type}
-                onChange={(event) => {
-                  setType(event.target.value);
-                  setOutcome(null);
+            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+              <div className="w-full sm:w-52">
+                <label htmlFor="audit-type" className="sr-only">
+                  Filter entries by type
+                </label>
+                <Select
+                  id="audit-type"
+                  value={type}
+                  onChange={(event) => {
+                    setType(event.target.value);
+                    setOutcome(null);
+                  }}
+                >
+                  {filters.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label htmlFor="audit-from" className="mb-1 block text-[12px] text-ink-3">From</label>
+                <Input id="audit-from" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} className="w-40" />
+              </div>
+              <div>
+                <label htmlFor="audit-to" className="mb-1 block text-[12px] text-ink-3">To</label>
+                <Input id="audit-to" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} className="w-40" />
+              </div>
+              <form
+                role="search"
+                className="flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setNeedle(search.trim());
                 }}
               >
-                {filters.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </Select>
+                <label htmlFor="audit-search" className="sr-only">Search by person or event</label>
+                <Input id="audit-search" placeholder="Person or event" value={search} onChange={(event) => setSearch(event.target.value)} className="w-44" />
+                <Button type="submit" variant="secondary">Search</Button>
+              </form>
+              <Button variant="secondary" loading={exporting} onClick={() => void exportCsv()}>
+                Export CSV
+              </Button>
             </div>
           )}
         </div>
+        {exportError && <div className="mb-3"><ErrorNote message={exportError} /></div>}
         {/* A person's timeline is not reloaded after a verification: opening it is itself an audit event */}
         {person ? (
           <EventFeed key={`person-${person.id}`} path={`/audit/users/${person.id}/`} showActor={false} version={0} brokenSequence={broken} />
         ) : (
-          <EventFeed key={`type-${type}`} path="/audit/" query={type ? `type=${encodeURIComponent(type)}` : ""} showActor version={version} brokenSequence={broken} />
+          <EventFeed key={`filter-${query}`} path="/audit/" query={query} showActor version={version} brokenSequence={broken} />
         )}
       </section>
     </Page>

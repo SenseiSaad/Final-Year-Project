@@ -1,0 +1,77 @@
+{
+  "documents": 36,
+  "modes": [
+    {
+      "mode": "keyword (BM25 only)",
+      "by_language": {
+        "en": {
+          "questions": 54,
+          "top3_precision_pct": 100.0,
+          "mrr": 1.0
+        },
+        "ru": {
+          "questions": 54,
+          "top3_precision_pct": 85.2,
+          "mrr": 0.852
+        }
+      },
+      "overall": {
+        "questions": 108,
+        "top3_precision_pct": 92.6,
+        "mrr": 0.926
+      },
+      "misses_sample": [
+        {
+          "id": "q001",
+          "question": "Engineering mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
+          "expected": "doc-00-0",
+          "got": []
+        },
+        {
+          "id": "q004",
+          "question": "Sales mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
+          "expected": "doc-00-1",
+          "got": []
+        },
+        {
+          "id": "q007",
+          "question": "Finance mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
+          "expected": "doc-00-2",
+          "got": []
+        },
+        {
+          "id": "q023",
+          "question": "Sales mein ghar se kaam ki manzoori har kitne mahine baad dobara leni hoti hai?",
+          "expected": "doc-02-1",
+          "got": []
+        },
+        {
+          "id": "q083",
+          "question": "Engineering chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?",
+          "expected": "doc-09-0",
+          "got": []
+        },
+        {
+          "id": "q089",
+          "question": "Finance chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?",
+          "expected": "doc-09-2",
+          "got": []
+        },
+        {
+          "id": "q101",
+          "question": "Engineering ki manzil ki safai kitne din baad hoti hai?",
+          "expected": "doc-11-0",
+          "got": []
+        },
+        {
+          "id": "q107",
+          "question": "Finance ki manzil ki safai kitne din baad hoti hai?",
+          "expected": "doc-11-2",
+          "got": []
+        }
+      ]
+    }
+  ],
+  "hybrid": "not run: set DOCUTRUST_EMBED_MODEL_EVAL (for example nomic-embed-text or bge-m3) and make Ollama reachable",
+  "seconds": 0.2
+}

@@ -245,6 +245,13 @@ def public_templates():
 def detect(question):
     """The template a chat message is asking for, or None. Needs a writing verb so questions stay questions."""
     q = question.lower()
+    if re.match(r"\s*(what|when|why|how|who|where|is|are|does|do|can you explain)\b", q):
+        return None  # a question about a form or a policy is a question, not a request to draft one
+    informal_leave = re.search(r"\b(chutti|chhutti|chuti|leave|day off)\b", q) and re.search(
+        r"\b(chahiye|chahiyen|chahye|lena|leni|lunga|lungi|karni|karna|need|want|take|apply|request|off|arrange|grant|approve|book|submit|get)\b", q
+    ) and not re.match(r"\s*(what|when|why|how|who|where|is|are|does|do|can you explain)\b", q)
+    if informal_leave and not re.search(r"\b(policy|rules?|carry|balance|entitle\w*)\b", q):
+        return BY_ID.get("leave_application")
     if not re.search(r"\b(write|draft|prepare|make|create|generate|compose|give me|need)\b", q):
         return None
     best, score = None, 0

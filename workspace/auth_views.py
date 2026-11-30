@@ -20,7 +20,7 @@ from . import access, authn
 from .audit import append_audit
 from .models import Department, Invite, Membership, PasswordResetToken, WorkspaceRole
 from .policies import Actor
-from .provisioning import create_workspace, ensure_system_roles, unique_username
+from .provisioning import create_workspace, ensure_system_roles, purge_workspace, unique_username
 from .views import ApiError, api, body, fetch, text_field
 
 User = get_user_model()
@@ -159,6 +159,9 @@ def login(request, actor):
     user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").filter(username__iexact=email).first()
     ok = isinstance(password, str) and check_password(password, user.password if user else _DUMMY)
     member = getattr(user, "membership", None) if user else None
+    if ok and user and user.is_active and member and member.status == Membership.Status.FROZEN:
+        # The password was right, so saying why does not help anyone guess accounts
+        raise ApiError("Your account is frozen after three strikes for absences. Ask an administrator to restore it.", 403)
     if not (ok and user and user.is_active and member and member.status == Membership.Status.ACTIVE):
         authn.record_failure(email, ip)
         _audit_fail(user, "auth.login.fail", email)
@@ -375,11 +378,14 @@ def set_status(actor, member_id, status):
     member = fetch(Membership, member_id, "Member", Membership.objects.filter(workspace_id=actor.workspace_id).select_related("role", "department"))
     if not access.can_manage_member(actor, member):
         raise ApiError("You cannot change this member.", 403)
+    was_frozen = member.status == Membership.Status.FROZEN
     member.status = status
-    member.save(update_fields=["status"])
+    if status == Membership.Status.ACTIVE and was_frozen:
+        member.strikes = 0
+    member.save(update_fields=["status", "strikes"])
     if status == Membership.Status.DEACTIVATED:
         authn.revoke_user_sessions(member.user)
-    append_audit(actor, f"member.{'deactivate' if status == 'deactivated' else 'reactivate'}", "member", member.pk, {"email": member.email})
+    append_audit(actor, f"member.{'deactivate' if status == 'deactivated' else 'reactivate'}", "member", member.pk, {"email": member.email, "restored_from_freeze": was_frozen})
     return member
 
 
@@ -391,3 +397,42 @@ def member_deactivate(request, actor, member_id):
 @api("POST")
 def member_reactivate(request, actor, member_id):
     return {"ok": True, "status": set_status(actor, member_id, Membership.Status.ACTIVE).status}
+
+
+def settings_json(workspace, actor):
+    return {
+        "name": workspace.name, "kind": workspace.kind, "website": workspace.website,
+        "expected_size": workspace.expected_size, "created_at": workspace.created_at.isoformat(),
+        "is_protected": workspace.is_protected, "can_manage": actor.can("workspace.manage"),
+    }
+
+
+@api("GET", "PATCH", "DELETE")
+def workspace_settings(request, actor):
+    """The workspace's own details. Everyone reads them; only the Owner edits or deletes."""
+    workspace = actor.persona.workspace
+    if request.method == "GET":
+        return settings_json(workspace, actor)
+    if not actor.can("workspace.manage"):
+        raise ApiError("Only the Owner can change or delete the workspace.", 403)
+    payload = body(request)
+    if request.method == "PATCH":
+        if "name" in payload:
+            workspace.name = text_field(payload, "name", "Workspace name", max_length=120)
+        if "website" in payload:
+            workspace.website = clean_website(payload["website"])
+        if "expected_size" in payload:
+            workspace.expected_size = clean_size(payload["expected_size"])
+        workspace.save()
+        append_audit(actor, "workspace.update", "workspace", workspace.pk, {"name": workspace.name})
+        return settings_json(workspace, actor)
+    # DELETE: the Owner types the workspace name and their password, then everything is removed
+    user = actor.persona.user
+    if workspace.is_protected:
+        raise ApiError("This workspace is protected and cannot be deleted.", 403)
+    if payload.get("confirm_name") != workspace.name:
+        raise ApiError("Type the workspace name exactly to confirm.")
+    if not isinstance(payload.get("password"), str) or not user.check_password(payload["password"]):
+        raise ApiError("Your password is incorrect.", 403)
+    purge_workspace(workspace)
+    return authn.clear_cookies(JsonResponse({"deleted": True}))

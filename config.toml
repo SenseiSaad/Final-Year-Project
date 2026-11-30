@@ -27,9 +27,9 @@ okf_max_docs = 3                                              # Cap on pinned OK
 okf_reserve_slot = true                                       # Reserve 1 top_k slot for the best permitted OKF note on valid matches
 
 [uploads]
-max_file_mb = 10                                              # Maximum uploaded file size in megabytes
+max_file_mb = 50                                              # Maximum uploaded file size in megabytes
 max_docs_per_user = 50                                        # Maximum number of documents a single user can own
-allowed_extensions = ["txt", "md", "pdf", "docx"]             # Allowed upload file types (no OCR)
+allowed_extensions = ["txt", "md", "pdf", "docx", "pptx", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"]  # Allowed upload file types (images and scans are read with OCR)
 
 [auth]
 max_failed_logins = 5                                         # Failed password attempts before lockout

@@ -23,6 +23,14 @@ class Workspace(models.Model):
     kind = models.CharField(max_length=12, choices=[("solo", "Solo"), ("organization", "Organization")], default="organization")
     website = models.URLField(blank=True)
     expected_size = models.PositiveIntegerField(null=True, blank=True)
+    # Per-workspace limit overrides; empty means the platform default (see usage.py)
+    limit_documents = models.PositiveIntegerField(null=True, blank=True)
+    limit_storage_mb = models.PositiveIntegerField(null=True, blank=True)
+    limit_questions_per_day = models.PositiveIntegerField(null=True, blank=True)
+    # AI settings chosen by an admin: the default model, and whether cloud models may be used at all
+    ai_provider = models.CharField(max_length=20, blank=True)
+    ai_model = models.CharField(max_length=120, blank=True)
+    allow_cloud = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -86,10 +94,13 @@ class Membership(models.Model):
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
         DEACTIVATED = "deactivated", "Deactivated"
+        FROZEN = "frozen", "Frozen after three strikes"
 
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="memberships")
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="membership")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
+    # One strike per month with three or more absences; three strikes freeze the account until an admin restores it
+    strikes = models.PositiveSmallIntegerField(default=0)
     username = models.SlugField(max_length=80)
     display_name = models.CharField(max_length=120)
     role = models.ForeignKey(WorkspaceRole, on_delete=models.PROTECT, related_name="personas")
@@ -166,6 +177,10 @@ class WorkspaceDocument(models.Model):
     role_grants = models.ManyToManyField(WorkspaceRole, blank=True, related_name="document_grants")
     department_grants = models.ManyToManyField(Department, blank=True, related_name="document_grants")
     persona_grants = models.ManyToManyField(Membership, blank=True, related_name="document_grants")
+    # What the passages were built with; a different value means the document needs re-indexing
+    version_number = models.PositiveSmallIntegerField(default=1)
+    index_signature = models.CharField(max_length=120, blank=True)
+    indexed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -181,6 +196,8 @@ class DocumentChunk(models.Model):
     index = models.PositiveIntegerField()
     text = models.TextField()
     page_number = models.PositiveIntegerField(null=True, blank=True)
+    # float32 vector from the embedding model, when one is configured (see retrieval.py)
+    embedding = models.BinaryField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["document_id", "index"]
@@ -220,6 +237,11 @@ class AIMessage(models.Model):
     draft_title = models.CharField(max_length=80, blank=True)
     provider = models.CharField(max_length=30, blank=True)
     model = models.CharField(max_length=120, blank=True)
+    # How long the answer took from question to finished reply, and the person's verdict: 1 helpful, -1 not helpful
+    response_ms = models.PositiveIntegerField(null=True, blank=True)
+    first_token_ms = models.PositiveIntegerField(null=True, blank=True)
+    rating = models.SmallIntegerField(null=True, blank=True)
+    rated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -453,3 +475,76 @@ class PasswordResetToken(models.Model):
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
 
+
+
+class Meeting(models.Model):
+    """A meeting someone asked for in chat. calendar_status says whether a real calendar event exists."""
+
+    class Calendar(models.TextChoices):
+        CREATED = "created", "Added to Google Calendar"
+        SIMULATED = "simulated", "Recorded only"
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="meetings")
+    created_by = models.ForeignKey(Membership, null=True, on_delete=models.SET_NULL, related_name="meetings")
+    title = models.CharField(max_length=160)
+    starts_at = models.DateTimeField()
+    duration_min = models.PositiveSmallIntegerField(default=30)
+    participants = models.JSONField(default=list, blank=True)
+    reason = models.CharField(max_length=500, blank=True)
+    calendar_status = models.CharField(max_length=12, choices=Calendar.choices, default=Calendar.SIMULATED)
+    calendar_link = models.URLField(blank=True, max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at"]
+
+
+class AttendanceEvaluation(models.Model):
+    """One monthly check of one member, so running the evaluation twice never adds a second strike."""
+
+    member = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="attendance_evaluations")
+    month = models.CharField(max_length=7)
+    absences = models.PositiveSmallIntegerField()
+    strike_added = models.BooleanField(default=False)
+    froze_account = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["member", "month"], name="one_evaluation_per_member_month")]
+
+
+class DocumentVersion(models.Model):
+    """An earlier file of a document. The current file lives on the document itself."""
+
+    document = models.ForeignKey(WorkspaceDocument, on_delete=models.CASCADE, related_name="versions")
+    number = models.PositiveSmallIntegerField()
+    file = models.FileField(upload_to=workspace_document_path)
+    original_filename = models.CharField(max_length=255)
+    mime_type = models.CharField(max_length=100)
+    size_bytes = models.PositiveBigIntegerField()
+    sha256 = models.CharField(max_length=64, blank=True)
+    created_by_label = models.CharField(max_length=120, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    uploaded_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [models.UniqueConstraint(fields=["document", "number"], name="one_version_number_per_document")]
+
+
+class DocumentShare(models.Model):
+    """One document shared, read-only, with one person who belongs to a different workspace.
+
+    The share points at that person's account, not at an email address, so a later sign-up with the same address
+    cannot inherit it. Revoking or expiring it removes access straight away."""
+
+    document = models.ForeignKey(WorkspaceDocument, on_delete=models.CASCADE, related_name="shares")
+    recipient = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="received_shares")
+    shared_by = models.ForeignKey(Membership, null=True, on_delete=models.SET_NULL, related_name="shares_made")
+    shared_by_label = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]

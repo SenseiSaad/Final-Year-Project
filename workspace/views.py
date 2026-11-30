@@ -1,25 +1,33 @@
 """JSON API. Every handler resolves the signed-in member first; every query starts from their workspace."""
 
+import csv
+import datetime
+import io
 import json
+import time
 from contextvars import ContextVar
 from functools import wraps
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
-from django.http import FileResponse, Http404, JsonResponse
+from django.db.models import Q
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
+from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from . import access
 from .hierarchy import can_view_member, subordinate_ids
-from . import extras, forms, providers, services
+from . import extras, forms, meetings, moderation, providers, services, shares, usage
 from .audit import append_audit, people_summary, verify_chain
 from .models import (
+    AIMessage,
     AIThread,
     Announcement,
     AuditEvent,
+    DocumentShare,
     Membership,
     Department,
     Note,
@@ -36,7 +44,7 @@ from .policies import (
     document_queryset,
     resolve_actor,
 )
-from .retrieval import ALLOWED_EXTENSIONS
+from .retrieval import ALLOWED_EXTENSIONS, signature_note
 from .permissions import PERMISSIONS as PERMISSION_ROWS
 
 MAX_JSON_BODY = 128 * 1024
@@ -193,7 +201,10 @@ def document_json(doc, actor):
         "access_mode": doc.access_mode,
         "access_summary": access_summary(doc),
         "chunk_count": doc.chunk_count,
+        "version": doc.version_number,
         "created_at": doc.created_at.isoformat(),
+        "indexed_at": doc.indexed_at.isoformat() if doc.indexed_at else None,
+        "index_note": signature_note(doc.index_signature),
         "can_edit": editable,
         "can_delete": editable,
     }
@@ -247,6 +258,23 @@ def audit_json(event):
     }
 
 
+def workspace_catalog(workspace):
+    """The provider list this workspace may use: cloud providers drop out when an admin turned them off, and the
+    admin's default model becomes the preselected one."""
+    catalog = providers.provider_catalog()
+    if not workspace.allow_cloud:
+        catalog["providers"] = [p for p in catalog["providers"] if p["kind"] == "local"]
+    chosen = next((p for p in catalog["providers"] if p["id"] == workspace.ai_provider and p["available"]), None)
+    if chosen:
+        model = workspace.ai_model if workspace.ai_model in chosen["models"] else chosen["default_model"]
+        catalog["selected"] = {"provider": chosen["id"], "model": model}
+    elif not any(p["id"] == catalog["selected"]["provider"] for p in catalog["providers"]) and catalog["providers"]:
+        first = catalog["providers"][0]
+        catalog["selected"] = {"provider": first["id"], "model": first["default_model"]}
+    catalog["allow_cloud"] = workspace.allow_cloud
+    return catalog
+
+
 def capabilities(actor):
     return {
         "upload_scope": actor.can("documents.manage"),
@@ -256,6 +284,9 @@ def capabilities(actor):
         "invite_members": actor.can("users.invite") or actor.can("users.invite_scoped"),
         "manage_roles": actor.can("roles.edit"),
         "view_audit": actor.can("audit.view"),
+        "view_usage": actor.can("usage.view"),
+        "manage_workspace": actor.can("workspace.manage"),
+        "manage_ai": actor.can("ai.settings"),
         "manage_announcements": actor.can("announcements.manage"),
     }
 
@@ -277,13 +308,81 @@ def bootstrap(request, actor):
         "departments": [department_json(d) for d in ws(Department).all()],
         "roles": [role_json(r) for r in ws(WorkspaceRole).all()],
         "permission_catalog": [{"key": k, "label": label, "description": desc} for k, label, desc in PERMISSION_ROWS],
-        "models": providers.provider_catalog(),
+        "models": workspace_catalog(actor.persona.workspace),
         "limits": {
             "max_upload_bytes": services.max_upload_bytes(),
             "extensions": sorted(ALLOWED_EXTENSIONS),
         },
         "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name},
     }
+
+
+def _reindex_error(exc):
+    return str(exc) or "The file could not be read."
+
+
+@api("POST")
+def document_reindex(request, actor, document_id):
+    document = visible_document(actor, document_id)
+    if not (actor.can("documents.manage") or document.owner_id == actor.persona.pk):
+        raise ApiError("Only the owner or an administrator can re-index this document.", 403)
+    try:
+        count = services.reindex_document(actor, document)
+    except ValueError as exc:
+        raise ApiError(_reindex_error(exc)) from None
+    document = fetch(WorkspaceDocument, document.pk, queryset=document_queryset(actor))
+    return {"document": document_json(document, actor), "chunks": count}
+
+
+@api("POST", perm="documents.manage")
+def documents_reindex(request, actor):
+    """Rebuild every document in the workspace whose index is out of date; {"all": true} rebuilds them all."""
+    force = bool(body(request).get("all")) if request.body else False
+    done, failed = 0, []
+    for document in ws(WorkspaceDocument).order_by("id"):
+        if not force and not signature_note(document.index_signature):
+            continue
+        try:
+            services.reindex_document(actor, document)
+            done += 1
+        except ValueError as exc:
+            failed.append({"id": document.pk, "title": document.title, "error": _reindex_error(exc)})
+    return {"reindexed": done, "failed": failed}
+
+
+@api("GET", "PATCH", perm="ai.settings")
+def ai_settings(request, actor):
+    workspace = actor.persona.workspace
+    if request.method == "PATCH":
+        payload = body(request)
+        catalog = providers.provider_catalog()
+        if "allow_cloud" in payload:
+            if not isinstance(payload["allow_cloud"], bool):
+                raise ApiError("allow_cloud must be true or false.")
+            workspace.allow_cloud = payload["allow_cloud"]
+        if "provider" in payload:
+            provider = str(payload["provider"] or "")
+            info = next((p for p in catalog["providers"] if p["id"] == provider), None)
+            if provider and info is None:
+                raise ApiError("Unsupported provider.")
+            if provider and info["kind"] == "cloud" and not workspace.allow_cloud:
+                raise ApiError("Turn cloud models on before choosing one as the default.")
+            model = str(payload.get("model") or "")
+            if provider and model and info["models"] and model not in info["models"]:
+                raise ApiError("That model is not offered by this provider.")
+            workspace.ai_provider, workspace.ai_model = provider, model if provider else ""
+        elif workspace.ai_provider and not workspace.allow_cloud:
+            current = next((p for p in catalog["providers"] if p["id"] == workspace.ai_provider), None)
+            if current and current["kind"] == "cloud":
+                workspace.ai_provider = workspace.ai_model = ""
+        workspace.save()
+        append_audit(actor, "ai.settings.update", "workspace", workspace.pk, {"provider": workspace.ai_provider, "model": workspace.ai_model, "allow_cloud": workspace.allow_cloud})
+    return {"provider": workspace.ai_provider, "model": workspace.ai_model, "allow_cloud": workspace.allow_cloud, "catalog": providers.provider_catalog()}
+
+
+@api("GET", perm="usage.view")
+def workspace_usage(request, actor):
+    return usage.summary(actor.persona.workspace)
 
 
 # ------------------------------------------------------------------ documents
@@ -429,11 +528,127 @@ def document_file(request, actor, document_id):
     return response
 
 
+def version_json(v, current=False):
+    return {"number": v.number, "filename": v.original_filename, "size_bytes": v.size_bytes, "sha256": v.sha256,
+            "uploaded_at": v.uploaded_at.isoformat(), "by": v.created_by_label, "note": v.note, "current": current}
+
+
+@api("GET", "POST")
+def document_versions(request, actor, document_id):
+    document = visible_document(actor, document_id)
+    if request.method == "GET":
+        current = {"number": document.version_number, "filename": document.original_filename, "size_bytes": document.size_bytes,
+                   "sha256": document.sha256, "uploaded_at": document.updated_at.isoformat(), "by": document.owner_label, "note": "", "current": True}
+        return {"versions": [current, *[version_json(v) for v in document.versions.all()]]}
+    if not (actor.can("documents.manage") or document.owner_id == actor.persona.pk):
+        raise ApiError("Only the owner or an administrator can upload a new version.", 403)
+    uploaded = request.FILES.get("file")
+    if uploaded is None:
+        raise ApiError("Choose a file to upload.")
+    try:
+        document = services.new_version(actor, document, uploaded, request.POST.get("note", ""))
+    except ValueError as exc:
+        raise ApiError(str(exc)) from None
+    document = fetch(WorkspaceDocument, document.pk, queryset=document_queryset(actor))
+    return {"document": document_json(document, actor)}, 201
+
+
+@api("GET")
+def document_version_file(request, actor, document_id, number):
+    document = visible_document(actor, document_id)
+    if number == document.version_number:
+        stored, filename = document.file, document.original_filename
+    else:
+        old = document.versions.filter(number=number).first()
+        if old is None:
+            raise ApiError("That version does not exist.", 404)
+        stored, filename = old.file, old.original_filename
+    try:
+        handle = stored.open("rb")
+    except OSError:
+        raise Http404("Document file is unavailable.") from None
+    append_audit(actor, "document.download", "document", document.pk, {"title": document.title, "version": number})
+    response = FileResponse(handle, as_attachment=True, filename=filename)
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def share_json(share):
+    return {"id": share.pk, "recipient": share.recipient.display_name, "company": share.recipient.workspace.name,
+            "created_at": share.created_at.isoformat(), "expires_at": share.expires_at.isoformat() if share.expires_at else None,
+            "revoked": share.revoked_at is not None}
+
+
+@api("GET", "POST")
+def document_shares(request, actor, document_id):
+    document = visible_document(actor, document_id)
+    if not (actor.can("documents.manage") or document.owner_id == actor.persona.pk):
+        raise ApiError("Only the owner or an administrator can share this document.", 403)
+    if request.method == "GET":
+        rows = document.shares.filter(revoked_at=None).select_related("recipient__workspace")
+        return {"shares": [share_json(s) for s in rows]}
+    payload = body(request)
+    email = text_field(payload, "email", "Email", max_length=254).lower()
+    recipient = shares.find_recipient(email, document)
+    if recipient is None:
+        raise ApiError("No active account with that email exists in another workspace. Sharing here is for people in other companies; people in yours use the access settings.")
+    expires = None
+    if payload.get("expires_at"):
+        try:
+            expires = datetime.datetime.combine(datetime.date.fromisoformat(str(payload["expires_at"])), datetime.time(23, 59, 59), tzinfo=datetime.timezone.utc)
+        except ValueError:
+            raise ApiError("Expiry must look like 2026-12-31.") from None
+        if expires <= timezone.now():
+            raise ApiError("The expiry date must be in the future.")
+    if document.shares.filter(recipient=recipient, revoked_at=None).exists():
+        raise ApiError("This document is already shared with that person.", 409)
+    share = DocumentShare.objects.create(document=document, recipient=recipient, shared_by=actor.persona, shared_by_label=actor.label, expires_at=expires)
+    append_audit(actor, "share.create", "document", document.pk, {"title": document.title, "to": recipient.display_name, "company": recipient.workspace.name, "expires_at": expires.isoformat() if expires else None})
+    return {"share": share_json(share)}, 201
+
+
+@api("DELETE")
+def document_share_revoke(request, actor, document_id, share_id):
+    document = visible_document(actor, document_id)
+    if not (actor.can("documents.manage") or document.owner_id == actor.persona.pk):
+        raise ApiError("Only the owner or an administrator can stop sharing this document.", 403)
+    share = fetch(DocumentShare, share_id, "Share", document.shares.filter(revoked_at=None))
+    share.revoked_at = timezone.now()
+    share.save(update_fields=["revoked_at"])
+    append_audit(actor, "share.revoke", "document", document.pk, {"title": document.title, "to": share.recipient.display_name})
+    return {"revoked": True}
+
+
+@api("GET")
+def shared_with_me(request, actor):
+    rows = shares.active_shares(actor.persona)
+    return {"documents": [{
+        "id": s.document_id, "title": s.document.title, "filename": s.document.original_filename, "size_bytes": s.document.size_bytes,
+        "from": s.document.workspace.name, "shared_by": s.shared_by_label, "shared_at": s.created_at.isoformat(),
+        "expires_at": s.expires_at.isoformat() if s.expires_at else None,
+    } for s in rows]}
+
+
+@api("GET")
+def shared_file(request, actor, document_id):
+    share = shares.active_shares(actor.persona).filter(document_id=document_id).first()
+    if share is None:
+        raise ApiError("That document is not shared with you.", 404)
+    try:
+        handle = share.document.file.open("rb")
+    except OSError:
+        raise Http404("Document file is unavailable.") from None
+    append_audit(actor, "share.download", "document", share.document_id, {"title": share.document.title, "from": share.document.workspace.name})
+    response = FileResponse(handle, as_attachment=True, filename=share.document.original_filename)
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 # ------------------------------------------------------------------ models and chat
 
 @api("GET")
 def models_list(request, actor):
-    return providers.provider_catalog()
+    return workspace_catalog(actor.persona.workspace)
 
 
 def thread_json(thread):
@@ -447,6 +662,7 @@ def message_json(message):
     return {
         "id": message.pk, "role": message.kind, "content": message.content, "status": message.status,
         "citations": message.citations, "draft_title": message.draft_title, "provider": message.provider, "model": message.model,
+        "response_ms": message.response_ms, "first_token_ms": message.first_token_ms, "rating": message.rating,
         "created_at": message.created_at.isoformat(),
     }
 
@@ -455,18 +671,47 @@ def own_thread(actor, thread_id):
     return fetch(AIThread, thread_id, "Chat", AIThread.objects.filter(owner=actor.persona))
 
 
-def ask_in_thread(actor, thread, payload):
+def moderate(actor, text, where):
+    """Refuse text that holds credentials or sensitive personal data. Only the kinds found are audited."""
+    labels = moderation.scan(text)
+    if labels:
+        append_audit(actor, "moderation.flag", where, "", {"kinds": labels})
+        raise ApiError(moderation.message_for(labels), 422, flagged=labels)
+
+
+def ask_inputs(actor, thread, payload):
+    """Validate a question and choose the provider. Raises ApiError when the question may not be asked."""
     question = text_field(payload, "question", "Question", max_length=4000)
+    moderate(actor, question, "chat")
     try:
-        provider, model, _info = providers.resolve_selection(payload.get("provider"), payload.get("model"))
+        usage.check_question(thread.workspace)
+    except usage.LimitReached as exc:
+        raise ApiError(str(exc), 429) from None
+    workspace = thread.workspace
+    wanted_provider = payload.get("provider") or workspace.ai_provider or None
+    wanted_model = payload.get("model") or (workspace.ai_model if not payload.get("provider") else None) or None
+    try:
+        provider, model, info = providers.resolve_selection(wanted_provider, wanted_model)
     except ValueError as exc:
         raise ApiError(str(exc)) from None
+    if info.get("kind") == "cloud" and not workspace.allow_cloud:
+        raise ApiError("Cloud models are turned off for this workspace. Use the Local model.", 403)
+    return question, provider, model
+
+
+def ask_in_thread(actor, thread, payload):
+    question, provider, model = ask_inputs(actor, thread, payload)
+    started = time.perf_counter()
     try:
         template = forms.detect(question)
         if template is not None:
             user_message, reply = extras.draft_in_thread(actor, thread, question, template, provider, model)
+        elif meetings.detect(question):
+            user_message, reply = meetings.handle_in_thread(actor, thread, question)
         else:
             user_message, reply = services.ask(actor, thread, question, provider, model)
+        reply.response_ms = int((time.perf_counter() - started) * 1000)
+        reply.save(update_fields=["response_ms"])
     except providers.ProviderUnavailable as exc:
         raise ApiError(str(exc), 503, provider=provider) from None
     except providers.ProviderFailure as exc:
@@ -506,6 +751,73 @@ def chat_thread_detail(request, actor, thread_id):
 @api("POST", perm="chat.use")
 def chat_messages(request, actor, thread_id):
     return ask_in_thread(actor, own_thread(actor, thread_id), body(request))
+
+
+def _sse(event, data):
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@api("POST", perm="chat.use")
+def chat_messages_stream(request, actor, thread_id):
+    """Answer a question as a server-sent event stream: start, token..., then done (or error)."""
+    thread = own_thread(actor, thread_id)
+    question, provider, model = ask_inputs(actor, thread, body(request))
+    if forms.detect(question) is not None or meetings.detect(question):
+        # Drafted forms and letters are produced whole, so they arrive as a single event.
+        def whole():
+            try:
+                result = ask_in_thread(actor, thread, {"question": question, "provider": provider, "model": model})
+                yield _sse("done", result)
+            except ApiError as exc:
+                yield _sse("error", {"error": exc.message, "status": exc.status})
+        response = StreamingHttpResponse(whole(), content_type="text/event-stream")
+    else:
+        sources, audit = services.prepare_ask(actor, question, provider, model)
+
+        def events():
+            started = time.perf_counter()
+            first, parts = None, []
+            yield _sse("start", {"sources": [{"title": c.document.title} for c in sources]})
+            try:
+                if sources:
+                    for piece in providers.stream_answer(provider, model, question, sources):
+                        if first is None:
+                            first = int((time.perf_counter() - started) * 1000)
+                        parts.append(piece)
+                        yield _sse("token", {"t": piece})
+                text = "".join(parts).strip() if sources else None
+                user_message, reply = services.finish_ask(actor, thread, question, provider, model, sources, text, audit, first)
+                reply.response_ms = int((time.perf_counter() - started) * 1000)
+                reply.save(update_fields=["response_ms"])
+                yield _sse("done", {"thread": thread_json(thread), "messages": [message_json(user_message), message_json(reply)]})
+            except providers.ProviderUnavailable as exc:
+                services.audit_failure(actor, thread, audit, "provider_unavailable")
+                yield _sse("error", {"error": str(exc), "status": 503, "provider": provider})
+            except providers.ProviderFailure as exc:
+                services.audit_failure(actor, thread, audit, "provider_error")
+                yield _sse("error", {"error": str(exc), "status": 502, "provider": provider})
+            except Exception:
+                yield _sse("error", {"error": "The answer could not be completed.", "status": 500})
+
+        response = StreamingHttpResponse(events(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"
+    return response
+
+
+@api("POST", perm="chat.use")
+def chat_message_rating(request, actor, thread_id, message_id):
+    """Mark an answer helpful (1) or not helpful (-1); null clears the mark."""
+    thread = own_thread(actor, thread_id)
+    message = fetch(AIMessage, message_id, "Answer", thread.messages.filter(kind="assistant"))
+    value = body(request).get("rating")
+    if value not in (1, -1, None):
+        raise ApiError("Rating must be 1, -1 or null.")
+    message.rating = value
+    message.rated_at = timezone.now() if value is not None else None
+    message.save(update_fields=["rating", "rated_at"])
+    append_audit(actor, "chat.rate", "chat", thread.pk, {"message": message.pk, "rating": value})
+    return {"message": message_json(message)}
 
 
 # ------------------------------------------------------------------ team rooms
@@ -604,6 +916,7 @@ def team_messages(request, actor, room_id):
         raise ApiError("Your role cannot post in rooms.", 403)
     payload = body(request)
     content = text_field(payload, "content", "Message", max_length=4000)
+    moderate(actor, content, "team_room")
     message = TeamMessage.objects.create(room=room, sender=actor.persona, sender_label=actor.label, content=content)
     append_audit(actor, "team.message.create", "team_room", room.pk, {"room": room.name, "length": len(content)})
     return {"message": room_message_json(message)}, 201
@@ -805,15 +1118,62 @@ def paged_events(queryset, limit, before):
     }
 
 
-@api("GET", perm="audit.view")
-def audit_list(request, actor):
-    limit, before = page_params(request)
+def filtered_audit(request):
+    """The workspace's audit rows narrowed by ?type=, ?from=, ?to= (dates) and ?q= (person or event)."""
     queryset = ws(AuditEvent).all()
     if request.GET.get("type"):
         queryset = queryset.filter(event_type__startswith=request.GET["type"][:60])
-    result = paged_events(queryset, limit, before)
+    for key, lookup in (("from", "timestamp__date__gte"), ("to", "timestamp__date__lte")):
+        raw = request.GET.get(key)
+        if raw:
+            try:
+                queryset = queryset.filter(**{lookup: datetime.date.fromisoformat(raw)})
+            except ValueError:
+                raise ApiError("Dates must look like 2026-11-30.") from None
+    needle = request.GET.get("q", "").strip()[:80]
+    if needle:
+        queryset = queryset.filter(Q(actor_label__icontains=needle) | Q(event_type__icontains=needle) | Q(object_type__icontains=needle))
+    return queryset
+
+
+@api("GET", perm="audit.view")
+def audit_list(request, actor):
+    limit, before = page_params(request)
+    result = paged_events(filtered_audit(request), limit, before)
     result["total"] = ws(AuditEvent).count()
     return result
+
+
+@api("GET")
+def my_activity(request, actor):
+    """Everything the signed-in person did in this workspace. Open to every role, never shows anyone else."""
+    limit, before = page_params(request)
+    queryset = filtered_audit(request).filter(actor=actor.persona)
+    result = paged_events(queryset, limit, before)
+    result["total"] = ws(AuditEvent).filter(actor=actor.persona).count()
+    return result
+
+
+def _safe_cell(value):
+    """Spreadsheet programs run cells that start with = + - or @, so those get a leading apostrophe."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@api("GET", perm="audit.view")
+def audit_export(request, actor):
+    """Download the matching audit rows (newest first, at most 20,000) as CSV. The export is itself recorded."""
+    rows = list(filtered_audit(request).order_by("-sequence")[:20000])
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["sequence", "time_utc", "person", "role", "department", "event", "object_type", "object_id", "details", "previous_hash", "event_hash"])
+    for e in rows:
+        writer.writerow([e.sequence, e.timestamp.isoformat(), _safe_cell(e.actor_label), _safe_cell(e.actor_role), _safe_cell(e.actor_department),
+                         e.event_type, e.object_type, _safe_cell(e.object_id), _safe_cell(json.dumps(e.details, sort_keys=True)), e.previous_hash, e.event_hash])
+    append_audit(actor, "audit.export", "audit", "", {"rows": len(rows), "filters": {k: request.GET.get(k, "") for k in ("type", "from", "to", "q")}})
+    response = HttpResponse(buffer.getvalue(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="audit-{datetime.date.today().isoformat()}.csv"'
+    return response
 
 
 @api("GET", perm="audit.view")
@@ -961,5 +1321,7 @@ form_generate = _extra["form_generate"]
 form_docx = _extra["form_docx"]
 attendance = _extra["attendance"]
 attendance_check = _extra["attendance_check"]
+attendance_evaluate = _extra["attendance_evaluate"]
+attendance_qr = _extra["attendance_qr"]
 account = _extra["account"]
 account_export = _extra["account_export"]

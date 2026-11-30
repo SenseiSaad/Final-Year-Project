@@ -15,7 +15,7 @@ export const FAQ: { q: string; a: (f: Facts) => string }[] = [
   {
     q: "Which files can I upload?",
     a: (f) =>
-      `PDF, Word (.docx), Markdown and plain text, up to ${f.maxFileMb} MB each. PDFs need a text layer; scanned pages are not read because OCR is not included.`,
+      `PDF, Word (.docx), PowerPoint (.pptx), Markdown, plain text and images, up to ${f.maxFileMb} MB each. Scanned PDFs and images are read with OCR when the server has it installed; otherwise the upload says so.`,
   },
   {
     q: "Who can read an uploaded file?",

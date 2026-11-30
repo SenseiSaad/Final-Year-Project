@@ -8,7 +8,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
 
-from . import forms, providers
+from . import forms, providers, strikes
 from .audit import append_audit
 from .hierarchy import is_full_access, visible_member_ids
 from .models import AIMessage, AIThread, AttendanceRecord, Membership, Note, WorkspaceDocument
@@ -115,10 +115,18 @@ def register(api, ApiError, body, text_field, fetch):
                     "id": m.pk, "display_name": m.display_name, "role": m.role.name,
                     "today": None if rec is None else record_json(rec),
                 })
+        subject = Membership.objects.get(pk=member_id)
+        month_key = first.strftime("%Y-%m")
         return {
-            "today": today.isoformat(), "month": first.strftime("%Y-%m"), "member_id": member_id,
+            "today": today.isoformat(), "month": month_key, "member_id": member_id,
             "mine_today": record_json(mine_today) if mine_today else None,
             "records": [record_json(r) for r in records], "people": people,
+            "summary": {
+                "absent_days": [d.isoformat() for d in strikes.absent_days(subject, month_key, today)],
+                "strikes": subject.strikes, "strikes_to_freeze": strikes.STRIKES_TO_FREEZE,
+                "absences_per_strike": strikes.ABSENCES_PER_STRIKE, "status": subject.status,
+            },
+            "can_evaluate": actor.can("users.manage"),
         }
 
     @api("POST")
@@ -205,7 +213,33 @@ def register(api, ApiError, body, text_field, fetch):
         response["Content-Disposition"] = f'attachment; filename="docutrust-{persona.username}-export.json"'
         return response
 
+    @api("POST", perm="users.manage")
+    def attendance_evaluate(request, actor):
+        """Run the monthly check: three or more absences add a strike, three strikes freeze the account."""
+        payload = body(request) if request.body else {}
+        month = payload.get("month") or timezone.localdate().strftime("%Y-%m")
+        try:
+            strikes.month_bounds(str(month))
+        except (ValueError, TypeError):
+            raise ApiError("Month must look like 2026-11.") from None
+        results = strikes.evaluate_month(actor, str(month))
+        return {"month": month, "results": results}
+
+    @api("GET", perm="users.manage")
+    def attendance_qr(request, actor):
+        """A QR code for the workplace wall. Opening it signed in checks the person in."""
+        import qrcode
+        from django.conf import settings
+
+        url = f"{getattr(settings, 'SITE_URL', 'http://127.0.0.1:3100').rstrip('/')}/workspace/attendance?checkin=1"
+        buffer = io.BytesIO()
+        qrcode.make(url, box_size=8, border=2).save(buffer, format="PNG")
+        response = HttpResponse(buffer.getvalue(), content_type="image/png")
+        response["Cache-Control"] = "no-store"
+        return response
+
     return {
+        "attendance_evaluate": attendance_evaluate, "attendance_qr": attendance_qr,
         "form_templates": form_templates, "form_generate": form_generate, "form_docx": form_docx,
         "attendance": attendance, "attendance_check": attendance_check,
         "account": account, "account_export": account_export,

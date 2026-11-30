@@ -1,0 +1,19 @@
+{
+  "questions": 12,
+  "providers": [
+    {
+      "provider": "local",
+      "result": "not run: Ollama is not reachable at http://127.0.0.1:11434."
+    },
+    {
+      "provider": "gemini",
+      "result": "not run: cloud providers need --cloud (questions and passages are sent to the provider)"
+    },
+    {
+      "provider": "hosted",
+      "result": "not run: Set DOCUTRUST_HOSTED_BASE_URL, DOCUTRUST_HOSTED_API_KEY and DOCUTRUST_HOSTED_MODEL on the Django server."
+    }
+  ],
+  "note": "not run: no model was reachable from this machine",
+  "seconds": 0.0
+}

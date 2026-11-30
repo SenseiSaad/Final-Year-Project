@@ -8,10 +8,13 @@ import { Logo } from "./Logo";
 const product = [
   { href: "/#how", label: "How it works" },
   { href: "/#product", label: "Product" },
-  { href: "/#security", label: "Security" },
-  { href: "/#pricing", label: "Early access" },
+  { href: "/security", label: "Security" },
+  { href: "/pricing", label: "Pricing" },
 ];
 const legal = [
+  { href: "/status", label: "Status" },
+  { href: "/changelog", label: "Changelog" },
+  { href: "/contact", label: "Contact" },
   { href: "/privacy", label: "Privacy policy" },
   { href: "/terms", label: "Terms of service" },
   { href: "/login", label: "Sign in" },

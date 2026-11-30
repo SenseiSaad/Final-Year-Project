@@ -1,6 +1,7 @@
 """End-to-end check of sign-in, workspaces and role rules on throw-away data tagged "zz_test_"."""
 
 import json
+import os
 import logging
 import re
 from datetime import timedelta
@@ -130,6 +131,7 @@ class Command(BaseCommand):
     # ------------------------------------------------------------ the tests
     def execute_tests(self, run):
         ck = run.check
+        os.environ["DOCUTRUST_EMBED_MODEL"] = ""  # the self test checks permissions, not the embedding model
         owner, s = self.signup(run, "owner_a@example.com", "Owner A", "A")
         ck("sign-up creates a workspace and signs the owner in", s == 201 and run.call(owner, "get", "auth/me/")[1]["user"]["role"]["code"] == "owner")
         ck("second sign-up with the same email is refused", self.signup(run, "owner_a@example.com", "Dup", "A2")[1] == 409)
@@ -208,6 +210,274 @@ class Command(BaseCommand):
         room_id = rooms["rooms"][0]["id"]
         run.call(owner, "post", f"rooms/{room_id}/messages/", {"content": "zz_test_ team message"})
         ck("workspace B cannot read an A room", run.call(owner_b, "get", f"rooms/{room_id}/messages/")[0] == 404)
+        # Usage and limits
+        s, u = run.call(owner_b, "get", "usage/")
+        ck("owner sees the usage summary", s == 200 and {"limits", "totals", "daily", "top_askers"} <= set(u) and len(u["daily"]) == 14)
+        ck("usage counts only this workspace", u["totals"]["documents"] == WorkspaceDocument.objects.filter(workspace__name=TAG + "B").count())
+        ck("a member without the permission cannot open usage", run.call(member_b, "get", "usage/")[0] == 403)
+        wb = Workspace.objects.get(name=TAG + "B")
+        wb.limit_storage_mb = 1
+        wb.save()
+        s, d = self.upload(run, owner_b, "zz_test_big", "storage limit text " * 70000)
+        ck("an upload over the storage limit is refused with a clear message", s == 400 and "storage limit" in json.dumps(d))
+        wb.limit_storage_mb = None
+        wb.limit_documents = WorkspaceDocument.objects.filter(workspace=wb).count() or 1
+        wb.save()
+        if not WorkspaceDocument.objects.filter(workspace=wb).exists():
+            self.upload(run, owner_b, "zz_test_first", "first document text")
+        s, d = self.upload(run, owner_b, "zz_test_second", "second document text")
+        ck("an upload over the document limit is refused", s == 400 and "limit of" in json.dumps(d))
+        wb.limit_documents = None
+        wb.limit_questions_per_day = 1
+        wb.save()
+        _, tb = run.call(owner_b, "post", "chats/", {})
+        from workspace.models import AIMessage, AIThread
+        AIMessage.objects.create(thread=AIThread.objects.get(pk=tb["thread"]["id"]), kind="user", content="zz_test_ counted question")
+        s, d = run.call(owner_b, "post", f"chats/{tb['thread']['id']}/messages/", {"question": "one more"})
+        ck("a question over the daily limit is refused with 429", s == 429)
+        # Ratings and response time
+        th_b = AIThread.objects.get(pk=tb["thread"]["id"])
+        answer = AIMessage.objects.create(thread=th_b, kind="assistant", content="zz_test_ answer", status="answered", response_ms=1200)
+        user_msg = AIMessage.objects.filter(thread=th_b, kind="user").first()
+        rate = lambda c, m, v: run.call(c, "post", f"chats/{th_b.pk}/messages/{m}/rating/", {"rating": v})
+        s, d = rate(owner_b, answer.pk, 1)
+        ck("an answer can be marked helpful", s == 200 and d["message"]["rating"] == 1 and d["message"]["response_ms"] == 1200)
+        ck("an answer can be marked not helpful", rate(owner_b, answer.pk, -1)[1]["message"]["rating"] == -1)
+        ck("an invalid rating is refused", rate(owner_b, answer.pk, 5)[0] == 400)
+        ck("a question cannot be rated", rate(owner_b, user_msg.pk, 1)[0] == 404)
+        ck("another person cannot rate someone else's answer", rate(member_b, answer.pk, 1)[0] == 404)
+        ck("ratings are written to the audit log", AuditEvent.objects.filter(workspace=wb, event_type="chat.rate").exists())
+        s, u = run.call(owner_b, "get", "usage/")
+        ck("usage reports ratings and response time", u["totals"]["ratings"]["not_helpful"] == 1 and u["totals"]["response_ms"]["median"] == 1200)
+        ck("a mark can be cleared", rate(owner_b, answer.pk, None)[1]["message"]["rating"] is None)
+        # Streaming answers (the model is replaced by a stand-in so no provider is needed)
+        from unittest import mock
+        from workspace.meetings import tz as meetings_tz
+
+        Workspace.objects.filter(pk=wb.pk).update(limit_questions_per_day=None)
+
+        from workspace import providers as _providers
+
+        def stream(client, question):
+            r = client.post(API + f"chats/{th_b.pk}/messages/stream/", json.dumps({"question": question}), content_type="application/json", **H)
+            raw = b"".join(r.streaming_content).decode() if getattr(r, "streaming", False) else r.content.decode()
+            run.bodies.append(raw)
+            events = [(blk.split("\n")[0][7:], json.loads(blk.split("\n")[1][6:])) for blk in raw.strip().split("\n\n") if blk.startswith("event:")]
+            return r, events
+
+        with mock.patch.object(_providers, "stream_answer", lambda *a, **k: iter(["First ", "document ", "text."])), mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
+            r, ev = stream(owner_b, "What is in the first document text?")
+        names = [n for n, _ in ev]
+        done = next((d for n, d in ev if n == "done"), {})
+        ck("a streamed answer sends start, tokens, then done", r.status_code == 200 and names[0] == "start" and names.count("token") == 3 and names[-1] == "done")
+        reply = done.get("messages", [{}, {}])[1]
+        ck("the streamed answer is stored whole with its timings", reply.get("content") == "First document text." and reply.get("first_token_ms") is not None and reply.get("response_ms") is not None)
+        with mock.patch.object(_providers, "stream_answer", lambda *a, **k: iter(["I could not find that answer in your documents."])), mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
+            _, ev = stream(owner_b, "What is in the first document text?")
+        ck("a streamed refusal is stored as a refusal", next(d for n, d in ev if n == "done")["messages"][1]["status"] == "refused")
+
+        def broken(*a, **k):
+            raise _providers.ProviderFailure("The provider returned HTTP 500.")
+            yield
+        with mock.patch.object(_providers, "stream_answer", broken), mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
+            _, ev = stream(owner_b, "What is in the first document text?")
+        ck("a provider failure during streaming ends with an error event", ev[-1][0] == "error" and ev[-1][1]["status"] == 502)
+        ck("another workspace cannot stream into this chat", owner.post(API + f"chats/{th_b.pk}/messages/stream/", json.dumps({"question": "x"}), content_type="application/json", **H).status_code == 404)
+        # Meeting requests in chat
+        from django.core import mail as _mail
+        from workspace.models import Meeting
+
+        def say(client, text):
+            with mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
+                return run.call(client, "post", f"chats/{th_b.pk}/messages/", {"question": text})
+
+        _mail.outbox.clear()
+        s, d = say(owner_b, "Schedule a meeting with Member B tomorrow at 3pm about the budget")
+        reply = d["messages"][1]["content"] if s == 200 else ""
+        m = Meeting.objects.filter(workspace=wb).first()
+        ck("a meeting request in chat saves a meeting", s == 200 and m is not None and "Meeting scheduled" in reply)
+        ck("the meeting has the right time and person", m is not None and m.starts_at.astimezone(meetings_tz()).hour == 15 and [p["name"] for p in m.participants] == ["Member B"])
+        ck("the meeting is recorded as simulated without Google Calendar", m is not None and m.calendar_status == "simulated" and "not connected" in reply)
+        ck("confirmation emails go to the people involved", any(TAG + "member_b@example.com" in x.to for x in _mail.outbox))
+        ck("the meeting is written to the audit log", AuditEvent.objects.filter(workspace=wb, event_type="meeting.create").exists())
+        before = Meeting.objects.filter(workspace=wb).count()
+        s, d = say(owner_b, "Schedule a meeting with Member B")
+        ck("a meeting request without a day or time asks for it and saves nothing", s == 200 and "Tell me the day and the time" in d["messages"][1]["content"] and Meeting.objects.filter(workspace=wb).count() == before)
+        s, d = say(owner_b, "What is the meeting policy?")
+        ck("a normal question about meetings creates no meeting", s == 200 and Meeting.objects.filter(workspace=wb).count() == before)
+        # Moderation
+        n_before = AIMessage.objects.filter(thread=th_b).count()
+        s, d = say(owner_b, "my password is Summer2026! please remember it")
+        ck("a chat message with a password is refused with a clear reason", s == 422 and "password" in d["error"] and d["flagged"] == ["a password or secret"])
+        ck("a refused message is not saved", AIMessage.objects.filter(thread=th_b).count() == n_before)
+        ev = AuditEvent.objects.filter(workspace=wb, event_type="moderation.flag").first()
+        ck("the flag is audited with the kind but never the text", ev is not None and "Summer2026" not in json.dumps(ev.details))
+        s, rooms_b = run.call(owner_b, "get", "rooms/")
+        s, d = run.call(owner_b, "post", f"rooms/{rooms_b['rooms'][0]['id']}/messages/", {"content": "card 4111 1111 1111 1111"})
+        ck("a team message with a card number is refused", s == 422 and "payment card" in d["error"])
+        s, d = run.call(owner_b, "post", f"rooms/{rooms_b['rooms'][0]['id']}/messages/", {"content": "Lunch at 1pm, invoice 20260451 is paid"})
+        ck("an ordinary team message still goes through", s == 201)
+        # Attendance strikes and freezing
+        from datetime import datetime as _dt, timezone as _tzm
+        mb = Membership.objects.get(workspace=wb, email=TAG + "member_b@example.com")
+        Membership.objects.filter(pk=mb.pk).update(created_at=_dt(2026, 1, 1, tzinfo=_tzm.utc))
+        ck("a member cannot run the monthly evaluation", run.call(member_b, "post", "attendance/evaluate/", {"month": "2026-03"})[0] == 403)
+        s, d = run.call(owner_b, "post", "attendance/evaluate/", {"month": "2026-03"})
+        row = next((r for r in d.get("results", []) if r["id"] == mb.pk), {})
+        ck("three or more absences in a month add one strike", s == 200 and row.get("strike_added") is True and row.get("strikes") == 1 and row["absences"] >= 3)
+        ow = next((r for r in d["results"] if r["name"] != row.get("name") and not r["strike_added"]), None)
+        ck("the Owner is never struck", Membership.objects.get(workspace=wb, role__code="owner").strikes == 0)
+        s, d = run.call(owner_b, "post", "attendance/evaluate/", {"month": "2026-03"})
+        row = next(r for r in d["results"] if r["id"] == mb.pk)
+        ck("running the same month twice does not add a second strike", row["already_done"] is True and Membership.objects.get(pk=mb.pk).strikes == 1)
+        run.call(owner_b, "post", "attendance/evaluate/", {"month": "2026-04"})
+        s, d = run.call(owner_b, "post", "attendance/evaluate/", {"month": "2026-05"})
+        row = next(r for r in d["results"] if r["id"] == mb.pk)
+        ck("the third strike freezes the account", row["frozen"] is True and Membership.objects.get(pk=mb.pk).status == "frozen")
+        ck("a frozen member's open session stops working", run.call(member_b, "get", "documents/")[0] == 401)
+        s, d = run.call(Client(), "post", "auth/login/", {"email": TAG + "member_b@example.com", "password": PW})
+        ck("a frozen member is told why when signing in", s == 403 and "frozen" in d["error"])
+        s, d = run.call(owner_b, "post", f"members/{mb.pk}/reactivate/", {})
+        mb.refresh_from_db()
+        ck("an admin can restore a frozen account and the strikes reset", s == 200 and mb.status == "active" and mb.strikes == 0)
+        s, d = run.call(Client(), "post", "auth/login/", {"email": TAG + "member_b@example.com", "password": PW})
+        ck("a restored member can sign in again", s == 200)
+        ck("the freeze and strikes are audited", AuditEvent.objects.filter(workspace=wb, event_type__in=["attendance.strike", "member.freeze"]).count() >= 4)
+        qr = owner_b.get(API + "attendance/qr/", **H)
+        ck("the workplace QR code is a PNG for admins only", qr.status_code == 200 and qr.content[:4] == b"\x89PNG" and run.call(member_b, "get", "attendance/qr/")[0] in (401, 403))
+        # AI settings
+        ck("a member cannot open AI settings", run.call(member_b, "get", "ai-settings/")[0] == 403)
+        s, d = run.call(owner_b, "get", "ai-settings/")
+        ck("an admin can read AI settings", s == 200 and d["allow_cloud"] is True and "catalog" in d)
+        s, d = run.call(owner_b, "patch", "ai-settings/", {"allow_cloud": False})
+        ck("cloud models can be turned off", s == 200 and d["allow_cloud"] is False)
+        s, boot = run.call(owner_b, "get", "bootstrap/")
+        ck("the model list then offers only local models", s == 200 and boot["models"]["providers"] and all(p["kind"] == "local" for p in boot["models"]["providers"]))
+        s, d = run.call(owner_b, "post", f"chats/{th_b.pk}/messages/", {"question": "hello there friend", "provider": "gemini"})
+        ck("asking a cloud model is refused while cloud is off", s == 403 and "Cloud models are turned off" in d["error"])
+        ck("a cloud default cannot be chosen while cloud is off", run.call(owner_b, "patch", "ai-settings/", {"provider": "gemini"})[0] == 400)
+        s, d = run.call(owner_b, "patch", "ai-settings/", {"allow_cloud": True, "provider": "local"})
+        ck("the default provider can be set", s == 200 and d["provider"] == "local")
+        ck("an unknown provider is refused", run.call(owner_b, "patch", "ai-settings/", {"provider": "skynet"})[0] == 400)
+        ck("AI settings changes are audited", AuditEvent.objects.filter(workspace=wb, event_type="ai.settings.update").count() >= 2)
+        # Document versions
+        vdoc = WorkspaceDocument.objects.filter(workspace=wb).first()
+        old_text = vdoc.chunks.first().text if vdoc.chunks.exists() else ""
+        v2 = owner_b.post(API + f"documents/{vdoc.pk}/versions/", {"file": SimpleUploadedFile("revised.txt", b"zz_test_ revised handbook mentions quokkafruit rules"), "note": "second draft"}, **H)
+        vd = v2.json() if v2.status_code == 201 else {}
+        ck("a new version replaces the file and counts up", v2.status_code == 201 and vd["document"]["version"] == 2 and vd["document"]["filename"] == "revised.txt")
+        s, vl = run.call(owner_b, "get", f"documents/{vdoc.pk}/versions/")
+        ck("the version list keeps the earlier file", s == 200 and [v["number"] for v in vl["versions"]] == [2, 1] and vl["versions"][0]["current"] is True)
+        s, found = run.call(owner_b, "get", "documents/?q=quokkafruit")
+        ck("search uses the new version's text", s == 200 and bool(found.get("results")))
+        old_file = owner_b.get(API + f"documents/{vdoc.pk}/versions/1/file/", **H)
+        ck("an earlier version can still be downloaded", old_file.status_code == 200 and b"quokkafruit" not in b"".join(old_file.streaming_content))
+        new_file = owner_b.get(API + f"documents/{vdoc.pk}/versions/2/file/", **H)
+        ck("the current version downloads too", new_file.status_code == 200 and b"quokkafruit" in b"".join(new_file.streaming_content))
+        ck("a member cannot upload a version of someone else's document", member_b.post(API + f"documents/{vdoc.pk}/versions/", {"file": SimpleUploadedFile("x.txt", b"hello hello")}, **H).status_code in (403, 404))
+        ck("another workspace cannot read a version list or file", owner.get(API + f"documents/{vdoc.pk}/versions/", **H).status_code == 404 and owner.get(API + f"documents/{vdoc.pk}/versions/1/file/", **H).status_code == 404)
+        ck("a version change is audited", AuditEvent.objects.filter(workspace=wb, event_type="document.version").exists())
+        ck("a broken new version is refused and changes nothing", owner_b.post(API + f"documents/{vdoc.pk}/versions/", {"file": SimpleUploadedFile("bad.png", b"nope")}, **H).status_code == 400 and WorkspaceDocument.objects.get(pk=vdoc.pk).version_number == 2)
+        # Sharing one document with a person in another company
+        import datetime as _d
+        from workspace.models import DocumentShare
+        share_url = f"documents/{doc_id}/shares/"
+        ck("someone without ownership cannot share a document", run.call(member_b, "post", share_url, {"email": TAG + "owner_b@example.com"})[0] in (403, 404))
+        ck("sharing with an unknown email is refused", run.call(owner, "post", share_url, {"email": TAG + "nobody@example.com"})[0] == 400)
+        ck("sharing with someone in the same workspace is refused", run.call(owner, "post", share_url, {"email": TAG + "owner_a@example.com"})[0] == 400)
+        ck("a past expiry date is refused", run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": "2020-01-01"})[0] == 400)
+        s, d = run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": (_d.date.today() + _d.timedelta(days=30)).isoformat()})
+        share_id = d.get("share", {}).get("id")
+        ck("an owner shares a document with a person in another company", s == 201 and d["share"]["company"] == TAG + "B")
+        ck("sharing twice with the same person is refused", run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com"})[0] == 409)
+        s, d = run.call(owner_b, "get", "shared/")
+        ck("the recipient sees it under Shared with me", s == 200 and [x["id"] for x in d["documents"]] == [doc_id])
+        ck("the recipient can download the shared file", owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 200)
+        ck("the shared document is not in the recipient's own library", doc_id not in {x["id"] for x in run.call(owner_b, "get", "documents/")[1]["documents"]})
+        ck("the recipient cannot open or change it through the library", run.call(owner_b, "get", f"documents/{doc_id}/")[0] == 404 and run.call(owner_b, "delete", f"documents/{doc_id}/")[0] in (403, 404))
+        other_a = WorkspaceDocument.objects.filter(workspace__name=TAG + "A").exclude(pk=doc_id).first()
+        ck("nothing else from the sharer's workspace is reachable", other_a is None or owner_b.get(API + f"shared/{other_a.pk}/file/", **H).status_code == 404)
+        ck("a different person in the recipient's workspace cannot use the share", run.call(member_b, "get", "shared/")[1]["documents"] == [] and member_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 404)
+        ck("a stranger's workspace cannot use the share", run.call(Client(), "get", "shared/")[0] == 401)
+        with mock.patch.object(_providers, "stream_answer", lambda *a, **k: iter(["ok"])), mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
+            _, ev = stream(owner_b, "zebrafruit")
+        start = next((d for n, d in ev if n == "start"), {})
+        ck("chat for the recipient can use the shared document", any(x["title"] == "zz_test_everyone" for x in start.get("sources", [])))
+        ck("sharing is audited in the sharer's log", AuditEvent.objects.filter(event_type="share.create", workspace__name=TAG + "A").exists())
+        ck("the recipient's download is audited in their own log", AuditEvent.objects.filter(event_type="share.download", workspace=wb).exists())
+        s, d = run.call(owner, "delete", f"documents/{doc_id}/shares/{share_id}/")
+        ck("the owner can stop sharing", s == 200)
+        ck("after revoking, the list, the file and the chat all lose it", run.call(owner_b, "get", "shared/")[1]["documents"] == [] and owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 404)
+        with mock.patch.object(_providers, "stream_answer", lambda *a, **k: iter(["ok"])), mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
+            _, ev = stream(owner_b, "zebrafruit")
+        ck("chat no longer cites a revoked share", not any(x["title"] == "zz_test_everyone" for x in next((d for n, d in ev if n == "start"), {}).get("sources", [])))
+        s, d = run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": (_d.date.today() + _d.timedelta(days=1)).isoformat()})
+        DocumentShare.objects.filter(pk=d["share"]["id"]).update(expires_at=_d.datetime.now(_d.timezone.utc) - _d.timedelta(hours=1))
+        ck("an expired share stops working", run.call(owner_b, "get", "shared/")[1]["documents"] == [] and owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 404)
+        # Audit filters and CSV export
+        r = owner_b.get(API + "audit/export/", **H)
+        text = r.content.decode()
+        ck("the audit log exports as CSV with a header and rows", r.status_code == 200 and r["Content-Type"].startswith("text/csv") and text.startswith("sequence,time_utc,person") and text.count("\n") > 3)
+        ck("the export only holds this workspace's rows", "owner_a@example.com" not in text and "Owner A" not in text)
+        ck("a member without audit access cannot export", member_b.get(API + "audit/export/", **H).status_code == 403)
+        ck("the export is itself recorded", AuditEvent.objects.filter(workspace=wb, event_type="audit.export").exists())
+        s, d = run.call(owner_b, "get", "audit/?q=zz_test_&from=2999-01-01")
+        ck("a date filter in the future returns nothing", s == 200 and d["events"] == [])
+        s, d = run.call(owner_b, "get", "audit/?type=document.upload")
+        ck("the type filter returns only that kind", s == 200 and d["events"] and all(e["event_type"].startswith("document.upload") for e in d["events"]))
+        ck("a bad date is refused", run.call(owner_b, "get", "audit/?from=yesterday")[0] == 400)
+        from workspace.views import _safe_cell
+        ck("spreadsheet formulas in the export are defused", _safe_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)" and _safe_cell("Ada") == "Ada")
+        wb.limit_questions_per_day = None
+        wb.save()
+        # PowerPoint upload is read slide by slide
+        import io as _io, zipfile as _zip
+        _buf = _io.BytesIO()
+        with _zip.ZipFile(_buf, "w") as _z:
+            _z.writestr("ppt/slides/slide1.xml", '<p:sld xmlns:p="p" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:t>zz_test_ quarterly roadmap slide</a:t></a:p></p:sld>')
+        s, d = self._multipart(run, owner_b, "zz_test_deck", SimpleUploadedFile("deck.pptx", _buf.getvalue()), {})
+        ck("a PowerPoint file uploads and is indexed", s == 201 and d["document"]["chunk_count"] == 1)
+        s, d = self._multipart(run, owner_b, "zz_test_fakeimg", SimpleUploadedFile("x.png", b"not an image"), {})
+        ck("a broken image is refused with a message, not a crash", s == 400 and d.get("error"))
+        # Personal activity
+        s, mine = run.call(member_b, "get", "activity/")
+        ck("every member can open their own activity", s == 200 and "events" in mine)
+        ck("my activity holds only my own actions", len({e["actor_id"] for e in mine["events"]}) <= 1)
+        s, owner_acts = run.call(owner_b, "get", "activity/")
+        ck("my activity never shows other people's actions", s == 200 and owner_acts["events"] and not ({e["sequence"] for e in mine["events"]} & {e["sequence"] for e in owner_acts["events"]}))
+        ck("a member cannot open the member timeline of someone else", run.call(member_b, "get", f"audit/users/{Membership.objects.filter(workspace=wb, role__code='owner').first().pk}/")[0] == 403)
+        # Workspace details and deletion (on a throwaway workspace)
+        _c, _s = self.signup(run, "owner_del@example.com", "Owner Del", "Del")
+        s, d = run.call(_c, "get", "settings/")
+        ck("the owner reads the workspace details", s == 200 and d["can_manage"] is True and d["kind"] == "solo")
+        s, d = run.call(_c, "patch", "settings/", {"website": "del.example.com", "expected_size": "12"})
+        ck("the owner edits website and size", s == 200 and d["website"] == "https://del.example.com" and d["expected_size"] == 12)
+        ck("a bad website is refused when editing", run.call(_c, "patch", "settings/", {"website": "not a site"})[0] == 400)
+        ck("a member can read but not edit the workspace", run.call(member_b, "get", "settings/")[1]["can_manage"] is False and run.call(member_b, "patch", "settings/", {"name": "x"})[0] == 403)
+        ck("a member cannot delete the workspace", run.call(member_b, "delete", "settings/", {"confirm_name": "x", "password": PW})[0] == 403)
+        ck("delete needs the exact workspace name", run.call(_c, "delete", "settings/", {"confirm_name": "wrong", "password": PW})[0] == 400)
+        ck("delete needs the right password", run.call(_c, "delete", "settings/", {"confirm_name": TAG + "Del", "password": "nope-nope-nope"})[0] == 403)
+        s, d = run.call(_c, "delete", "settings/", {"confirm_name": TAG + "Del", "password": PW})
+        ck("the owner can delete the workspace after confirming", s == 200 and d.get("deleted") is True and not Workspace.objects.filter(name=TAG + "Del").exists())
+        ck("the deleted owner's session no longer works", run.call(_c, "get", "auth/me/")[0] == 401)
+        ck("the deleted owner's account is gone", not Membership.objects.filter(email=TAG + "owner_del@example.com").exists())
+        # Re-indexing
+        doc_b = WorkspaceDocument.objects.filter(workspace=wb).first()
+        s, d = run.call(owner_b, "get", f"documents/{doc_b.pk}/")
+        ck("a fresh document is not flagged for re-indexing", s == 200 and d["document"]["index_note"] == "")
+        WorkspaceDocument.objects.filter(pk=doc_b.pk).update(index_signature="chunks:500/80|embed:keyword")
+        s, d = run.call(owner_b, "get", f"documents/{doc_b.pk}/")
+        ck("a document built with other settings is flagged and says why", "passage size changed" in d["document"]["index_note"])
+        ck("a member cannot re-index someone else's document", run.call(member_b, "post", f"documents/{doc_b.pk}/reindex/", {})[0] in (403, 404))
+        s, d = run.call(owner_b, "post", f"documents/{doc_b.pk}/reindex/", {})
+        ck("the owner can re-index one document", s == 200 and d["document"]["index_note"] == "" and d["chunks"] > 0)
+        ck("re-indexing is written to the audit log", AuditEvent.objects.filter(workspace=wb, event_type="document.reindex", object_id=str(doc_b.pk)).exists())
+        WorkspaceDocument.objects.filter(pk=doc_b.pk).update(index_signature="chunks:900/150|embed:other-model")
+        ck("a member cannot re-index everything", run.call(member_b, "post", "documents/reindex/", {})[0] == 403)
+        s, d = run.call(owner_b, "post", "documents/reindex/", {})
+        ck("re-index all rebuilds the out-of-date documents", s == 200 and d["reindexed"] >= 1 and d["failed"] == [])
+        s, d = run.call(owner_b, "post", "documents/reindex/", {})
+        ck("re-index all skips documents that are current", s == 200 and d["reindexed"] == 0)
         s, audit_b = run.call(owner_b, "get", "audit/?limit=200")
         text_b = json.dumps(audit_b)
         ck("workspace B audit holds no A events", s == 200 and "Owner A" not in text_b and TAG + "owner_a" not in text_b)

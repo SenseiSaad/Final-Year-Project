@@ -53,7 +53,8 @@ export function Uploader({
   const zoneRef = useRef<HTMLDivElement>(null);
   const manage = boot.capabilities.upload_scope;
   const { max_upload_bytes: maxBytes, extensions } = boot.limits;
-  const typeList = extensions.map((ext) => ext.replace(".", "").toUpperCase()).join(", ");
+  const imageTypes = new Set([".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"]);
+  const typeList = [...extensions.filter((ext) => !imageTypes.has(ext)).map((ext) => ext.replace(".", "").toUpperCase()), ...(extensions.some((ext) => imageTypes.has(ext)) ? ["scanned images"] : [])].join(", ");
 
   const patch = useCallback((id: string, update: Partial<UploadItem>) => {
     setItems((previous) => previous.map((item) => (item.id === id ? { ...item, ...update } : item)));
@@ -136,6 +137,7 @@ export function Uploader({
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
         }}
+        data-tip="upload"
         onDrop={(event) => {
           event.preventDefault();
           setDragOver(false);
