@@ -90,131 +90,133 @@ export function MembersView() {
           </div>
         }
       />
-      {error && <ErrorNote message={error} onRetry={load} />}
+      <div className="mt-8">
+        {error && <div className="mb-6"><ErrorNote message={error} onRetry={load} /></div>}
 
-      {issued && (
-        <Card className="mb-6 grid gap-2 p-5">
-          <p className="text-[14px] text-ink-2">{issued.label} It is shown once. Copy it now.</p>
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 break-all rounded-[8px] border border-line-strong px-3 py-2 text-[13px]">{issued.secret}</code>
-            <Button variant="secondary" size="sm" onClick={() => void navigator.clipboard.writeText(issued.secret).then(() => notify("Copied"))}>Copy</Button>
-            <Button variant="ghost" size="sm" onClick={() => setIssued(null)}>Done</Button>
-          </div>
-        </Card>
-      )}
+        {issued && (
+          <Card className="mb-6 grid gap-2 p-5">
+            <p className="text-[14px] text-ink-2">{issued.label} It is shown once. Copy it now.</p>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 break-all rounded-[8px] border border-line-strong px-3 py-2 text-[13px]">{issued.secret}</code>
+              <Button variant="secondary" size="sm" onClick={() => void navigator.clipboard.writeText(issued.secret).then(() => notify("Copied"))}>Copy</Button>
+              <Button variant="ghost" size="sm" onClick={() => setIssued(null)}>Done</Button>
+            </div>
+          </Card>
+        )}
 
-      {panel === "invite" && (
-        <Card className="mb-6 p-5">
-          <InviteForm
-            roles={assignable.map((r) => ({ code: r.code, name: r.name }))}
-            departments={departments}
-            onSubmit={(json) =>
-              act(async () => {
-                const data = await request<{ invite_url: string }>("/invites/", { method: "POST", json });
-                setIssued({ label: "Send this link to the person you invited.", secret: data.invite_url });
-                setPanel(null);
-              }, "Invitation created")
-            }
-          />
-        </Card>
-      )}
-      {panel === "create" && full && (
-        <Card className="mb-6 p-5">
-          <CreateForm
-            roles={assignable.map((r) => ({ code: r.code, name: r.name }))}
-            departments={departments}
-            onSubmit={(json) =>
-              act(async () => {
-                const data = await request<{ temp_password: string }>("/members/", { method: "POST", json });
-                setIssued({ label: "Give this temporary password to the person. They must change it at first sign-in.", secret: data.temp_password });
-                setPanel(null);
-              }, "Account created")
-            }
-          />
-        </Card>
-      )}
+        {panel === "invite" && (
+          <Card className="mb-6 p-5">
+            <InviteForm
+              roles={assignable.map((r) => ({ code: r.code, name: r.name }))}
+              departments={departments}
+              onSubmit={(json) =>
+                act(async () => {
+                  const data = await request<{ invite_url: string }>("/invites/", { method: "POST", json });
+                  setIssued({ label: "Send this link to the person you invited.", secret: data.invite_url });
+                  setPanel(null);
+                }, "Invitation created")
+              }
+            />
+          </Card>
+        )}
+        {panel === "create" && full && (
+          <Card className="mb-6 p-5">
+            <CreateForm
+              roles={assignable.map((r) => ({ code: r.code, name: r.name }))}
+              departments={departments}
+              onSubmit={(json) =>
+                act(async () => {
+                  const data = await request<{ temp_password: string }>("/members/", { method: "POST", json });
+                  setIssued({ label: "Give this temporary password to the person. They must change it at first sign-in.", secret: data.temp_password });
+                  setPanel(null);
+                }, "Account created")
+              }
+            />
+          </Card>
+        )}
 
-      <div className="overflow-x-auto rounded-[14px] border border-line-strong">
-        <table className="w-full min-w-[720px] text-left text-[14px]">
-          <thead className="border-b border-line text-[13px] text-ink-3">
-            <tr>
-              <th className="px-4 py-3 font-normal">Person</th>
-              <th className="px-4 py-3 font-normal">Role</th>
-              <th className="px-4 py-3 font-normal">Department</th>
-              <th className="px-4 py-3 font-normal">Status</th>
-              <th className="px-4 py-3 font-normal"><span className="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => {
-              const editable = canChange(m);
-              return (
-                <tr key={m.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3">
-                    <p className="font-medium">{m.display_name}</p>
-                    <p className="text-[13px] text-ink-3">{m.email}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    {editable ? (
-                      <Select aria-label={`Role of ${m.display_name}`} className="h-9 text-[14px]" value={m.role.code} onChange={(e) => void act(() => request(`/members/${m.id}/`, { method: "PATCH", json: { role: e.target.value } }), "Role changed")}>
-                        {[...assignable.map((r) => ({ code: r.code, name: r.name })), ...(assignable.some((r) => r.code === m.role.code) ? [] : [{ code: m.role.code, name: m.role.name }])].map((r) => (
-                          <option key={r.code} value={r.code}>{r.name}</option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <Tag>{m.role.name}</Tag>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {editable ? (
-                      <Select aria-label={`Department of ${m.display_name}`} className="h-9 text-[14px]" value={m.department?.id ?? ""} onChange={(e) => void act(() => request(`/members/${m.id}/`, { method: "PATCH", json: { department_id: e.target.value ? Number(e.target.value) : null } }), "Department changed")}>
-                        <option value="">None</option>
-                        {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                      </Select>
-                    ) : (
-                      <span className="text-ink-2">{m.department?.name ?? "None"}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">{m.status === "active" ? <Tag>Active</Tag> : <Tag tone="danger">{m.status === "frozen" ? "Frozen" : "Paused"}</Tag>}</td>
-                  <td className="px-4 py-3 text-right">
-                    {editable && (
-                      <Button
-                        variant={m.status === "active" ? "danger" : "secondary"}
-                        size="sm"
-                        onClick={() =>
-                          m.status === "active"
-                            ? setPausing(m)
-                            : void act(() => request(`/members/${m.id}/reactivate/`, { method: "POST", json: {} }), `${m.display_name} can sign in again`)
-                        }
-                      >
-                        {m.status === "active" ? "Pause access" : "Restore access"}
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto rounded-[14px] border border-line-strong">
+          <table className="w-full min-w-[720px] text-left text-[14px]">
+            <thead className="border-b border-line text-[13px] text-ink-3">
+              <tr>
+                <th className="px-4 py-3 font-normal">Person</th>
+                <th className="px-4 py-3 font-normal">Role</th>
+                <th className="px-4 py-3 font-normal">Department</th>
+                <th className="px-4 py-3 font-normal">Status</th>
+                <th className="px-4 py-3 font-normal"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((m) => {
+                const editable = canChange(m);
+                return (
+                  <tr key={m.id} className="border-b border-line last:border-0">
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{m.display_name}</p>
+                      <p className="text-[13px] text-ink-3">{m.email}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {editable ? (
+                        <Select aria-label={`Role of ${m.display_name}`} className="h-9 text-[14px]" value={m.role.code} onChange={(e) => void act(() => request(`/members/${m.id}/`, { method: "PATCH", json: { role: e.target.value } }), "Role changed")}>
+                          {[...assignable.map((r) => ({ code: r.code, name: r.name })), ...(assignable.some((r) => r.code === m.role.code) ? [] : [{ code: m.role.code, name: m.role.name }])].map((r) => (
+                            <option key={r.code} value={r.code}>{r.name}</option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <Tag>{m.role.name}</Tag>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {editable ? (
+                        <Select aria-label={`Department of ${m.display_name}`} className="h-9 text-[14px]" value={m.department?.id ?? ""} onChange={(e) => void act(() => request(`/members/${m.id}/`, { method: "PATCH", json: { department_id: e.target.value ? Number(e.target.value) : null } }), "Department changed")}>
+                          <option value="">None</option>
+                          {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                        </Select>
+                      ) : (
+                        <span className="text-ink-2">{m.department?.name ?? "None"}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">{m.status === "active" ? <Tag>Active</Tag> : <Tag tone="danger">{m.status === "frozen" ? "Frozen" : "Paused"}</Tag>}</td>
+                    <td className="px-4 py-3 text-right">
+                      {editable && (
+                        <Button
+                          variant={m.status === "active" ? "danger" : "secondary"}
+                          size="sm"
+                          onClick={() =>
+                            m.status === "active"
+                              ? setPausing(m)
+                              : void act(() => request(`/members/${m.id}/reactivate/`, { method: "POST", json: {} }), `${m.display_name} can sign in again`)
+                          }
+                        >
+                          {m.status === "active" ? "Pause access" : "Restore access"}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {invites.length > 0 && (
+          <section className="mt-10" aria-labelledby="invites-title">
+            <h2 id="invites-title" className="mb-3 text-[18px] font-medium">Invitations</h2>
+            <ul className="divide-y divide-line rounded-[14px] border border-line-strong">
+              {invites.map((i) => (
+                <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[14px]">
+                  <span className="min-w-0 flex-1 truncate">{i.email}</span>
+                  <span className="text-ink-3">{i.role.name}{i.department ? ` · ${i.department.name}` : ""}</span>
+                  <Tag tone={i.state === "pending" ? "strong" : "neutral"}>{i.state}</Tag>
+                  {i.state === "pending" && (
+                    <Button variant="ghost" size="sm" onClick={() => void act(() => request(`/invites/${i.id}/revoke/`, { method: "POST", json: {} }), "Invitation revoked")}>Revoke</Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-
-      {invites.length > 0 && (
-        <section className="mt-10" aria-labelledby="invites-title">
-          <h2 id="invites-title" className="mb-3 text-[18px] font-medium">Invitations</h2>
-          <ul className="divide-y divide-line rounded-[14px] border border-line-strong">
-            {invites.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[14px]">
-                <span className="min-w-0 flex-1 truncate">{i.email}</span>
-                <span className="text-ink-3">{i.role.name}{i.department ? ` · ${i.department.name}` : ""}</span>
-                <Tag tone={i.state === "pending" ? "strong" : "neutral"}>{i.state}</Tag>
-                {i.state === "pending" && (
-                  <Button variant="ghost" size="sm" onClick={() => void act(() => request(`/invites/${i.id}/revoke/`, { method: "POST", json: {} }), "Invitation revoked")}>Revoke</Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <Modal open={pausing !== null} onClose={() => (pauseBusy ? undefined : setPausing(null))} label="Pause access" className="top-[18vh] mt-0 w-[min(460px,calc(100vw-24px))]">
         <div className="rounded-[18px] border border-line-strong bg-surface p-6 shadow-window">
           <h2 className="text-[18px] font-medium">Pause access for {pausing?.display_name}?</h2>
