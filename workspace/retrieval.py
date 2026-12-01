@@ -51,7 +51,9 @@ EMBED_BATCH = 16
 def index_signature(embedded=True):
     """What a document was indexed with. When this changes, older documents need re-indexing.
     `embedded=False` records a document whose vectors could not be built, so it is flagged until re-indexed."""
-    model = os.environ.get("DOCUTRUST_EMBED_MODEL", "").strip() if embedded else ""
+    from . import providers
+
+    model = providers.embedding_model() if embedded else ""
     return f"chunks:{CHUNK_SIZE}/{CHUNK_OVERLAP}|embed:{model or 'keyword'}"
 
 
@@ -87,6 +89,9 @@ def signature_note(old):
         reasons.append("the passage size changed")
     return "Indexed before " + " and ".join(reasons or ["the index settings changed"]) + "."
 MAX_PDF_PAGES = 400
+DOCX_MAX_UNPACKED = 80 * 1024 * 1024
+# Text kept from one file; past this a file is refused rather than filling the database with passages
+MAX_TEXT_CHARACTERS = 3_000_000
 
 UNSUPPORTED_MESSAGE = "Unsupported file type. Upload a PDF, DOCX, PPTX, Markdown, TXT or image file."
 
@@ -213,6 +218,13 @@ def extract_text(filename, content):
     if ext in IMAGE_EXTENSIONS:
         return [(None, ocr_image(content))]
     try:
+        # A small .docx can unpack to gigabytes (a zip bomb): refuse anything that would unpack past the limit
+        archive = zipfile.ZipFile(io.BytesIO(content))
+        if len(archive.infolist()) > 5000 or sum(i.file_size for i in archive.infolist()) > DOCX_MAX_UNPACKED:
+            raise ValueError("This DOCX file unpacks to more than the allowed size.")
+    except zipfile.BadZipFile:
+        raise ValueError("The DOCX file could not be read.") from None
+    try:
         document = DocxDocument(io.BytesIO(content))
         parts = [p.text for p in document.paragraphs if p.text.strip()]
         for table in document.tables:
@@ -299,7 +311,7 @@ def _query_vector(question, chunks):
         return None
     from . import providers
 
-    vectors = providers.try_embed([question])
+    vectors = providers.try_embed([question], "RETRIEVAL_QUERY")
     if not vectors:
         return None
     vector = np.asarray(vectors[0], dtype=np.float32)

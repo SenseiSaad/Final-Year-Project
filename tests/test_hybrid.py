@@ -12,7 +12,7 @@ def chunk(i, text, vector=None):
 
 
 def stub_query(monkeypatch, vector):
-    monkeypatch.setattr(providers, "try_embed", lambda texts: [vector] if vector is not None else None)
+    monkeypatch.setattr(providers, "try_embed", lambda texts, task="RETRIEVAL_DOCUMENT": [vector] if vector is not None else None)
 
 
 def test_weights_follow_the_proposal():
@@ -62,3 +62,25 @@ def test_signature_marks_documents_whose_vectors_failed(monkeypatch):
     assert retrieval.index_signature().endswith("embed:bge-m3")
     assert retrieval.index_signature(embedded=False).endswith("embed:keyword")
     assert "search model changed" in retrieval.signature_note(retrieval.index_signature(embedded=False))
+
+
+def test_the_beta_embeds_with_gemini_and_private_mode_does_not(monkeypatch):
+    sent = []
+
+    def fake_post(url, body, headers=None, timeout=60):
+        sent.append((url, body, headers))
+        return {"embeddings": [{"values": [0.1, 0.2]} for _ in body["requests"]]}
+
+    monkeypatch.setattr(providers, "_post_json", fake_post)
+    monkeypatch.setenv("DOCUTRUST_EMBED_MODEL", "")
+    monkeypatch.setenv("DOCUTRUST_GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("DOCUTRUST_AI_MODE", "private")
+    assert providers.embedding_backend() == ("", "")
+    monkeypatch.setenv("DOCUTRUST_AI_MODE", "cloud")
+    assert providers.embedding_model() == "gemini:gemini-embedding-001"
+    vectors = providers.embed_texts(["leave policy", "travel"], "RETRIEVAL_QUERY")
+    url, body, headers = sent[0]
+    assert vectors == [[0.1, 0.2], [0.1, 0.2]] and url.endswith("gemini-embedding-001:batchEmbedContents")
+    assert body["requests"][0]["taskType"] == "RETRIEVAL_QUERY" and headers == {"x-goog-api-key": "test-key"}
+    monkeypatch.setenv("DOCUTRUST_EMBED_PROVIDER", "off")
+    assert providers.embedding_model() == ""

@@ -45,6 +45,9 @@ def register(api, ApiError, body, text_field, fetch):
 
     @api("POST")
     def form_generate(request, actor):
+        from . import abuse
+
+        abuse.limit(actor, "draft")
         payload = body(request)
         template = forms.BY_ID.get(payload.get("template"))
         if template is None:

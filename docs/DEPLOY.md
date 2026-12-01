@@ -55,7 +55,11 @@ Environment variables:
 | `DOCUTRUST_ORIGIN_SECRET` | a random string (`openssl rand -hex 32`), the same in both projects |
 | `DOCUTRUST_MAX_UPLOAD_BYTES` | `4000000` |
 | `DOCUTRUST_SITE_URL` | the website's public address, for example `https://docutrust.vercel.app` |
-| `DOCUTRUST_GEMINI_API_KEY` | optional; see "Models" below |
+| `DOCUTRUST_GEMINI_API_KEY` | optional; see "Models" below. In the beta it also turns on Gemini embeddings (meaning-based search) |
+| `DOCUTRUST_GEMINI_EMBED_MODEL` | optional, default `gemini-embedding-001`; `DOCUTRUST_EMBED_PROVIDER=off` keeps keyword search only |
+| `DOCUTRUST_EMBED_MIN_COSINE` | optional, default `0.5`; raise it if unrelated passages show up as sources |
+| `DOCUTRUST_RATE_LIMITS` | leave unset in production; `off` only for load tests |
+| `DOCUTRUST_LIMIT_<NAME>` | optional override of a plan limit for every workspace, e.g. `DOCUTRUST_LIMIT_MEMBERS` |
 | `DOCUTRUST_EMAIL_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | optional; without them, invitation and reset emails only reach the function log |
 
 `VERCEL_URL` and the production domain are added to the allowed hosts automatically. If you attach your own domain to

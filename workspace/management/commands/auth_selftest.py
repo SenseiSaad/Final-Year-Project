@@ -136,6 +136,9 @@ class Command(BaseCommand):
         ck = run.check
         run.workspaces_before = list(Workspace.objects.values_list("pk", flat=True))
         os.environ["DOCUTRUST_EMBED_MODEL"] = ""  # the self test checks permissions, not the embedding model
+        os.environ["DOCUTRUST_RATE_LIMITS"] = "off"  # it acts faster than any person; rate limits have their own tests
+        os.environ.setdefault("DOCUTRUST_LIMIT_MEMBERS", "500")
+        os.environ.setdefault("DOCUTRUST_LIMIT_DOCUMENTS_PER_MEMBER", "500")
         owner, s = self.signup(run, "owner_a@example.com", "Owner A", "A")
         ck("sign-up creates a workspace and signs the owner in", s == 201 and run.call(owner, "get", "auth/me/")[1]["user"]["role"]["code"] == "owner")
         ck("second sign-up with the same email is refused", self.signup(run, "owner_a@example.com", "Dup", "A2")[1] == 409)

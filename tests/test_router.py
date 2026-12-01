@@ -7,6 +7,27 @@ import pytest
 from workspace import providers, router
 
 
+@pytest.fixture(autouse=True)
+def no_cloud_budget(monkeypatch):
+    """These tests use stand-in actors with no database rows; the daily budget has its own test."""
+    from workspace import abuse
+
+    monkeypatch.setattr(abuse, "cloud_budget", lambda actor: None)
+
+
+def test_an_exhausted_cloud_budget_stops_the_send(catalog, monkeypatch):
+    from workspace import abuse
+
+    def spent(actor):
+        raise abuse.Blocked("You have used your 30 AI answers for today.", 3600, "budget")
+
+    monkeypatch.setattr(abuse, "cloud_budget", spent)
+    monkeypatch.setattr(router, "append_audit", lambda *a: pytest.fail("nothing may be sent or audited"))
+    actor = SimpleNamespace(persona=SimpleNamespace(workspace=workspace()))
+    with pytest.raises(providers.ProviderUnavailable, match="30 AI answers"):
+        router.run(actor, "form_draft", "system", "write a letter about my leave")
+
+
 def entry(pid, kind, available=True, label=None):
     return {"id": pid, "label": label or pid.title(), "kind": kind, "external": kind == "cloud", "status": "ready" if available else "unreachable",
             "available": available, "note": "", "models": [f"{pid}-model"], "default_model": f"{pid}-model"}

@@ -36,6 +36,10 @@ class Workspace(models.Model):
     website = models.URLField(blank=True)
     expected_size = models.PositiveIntegerField(null=True, blank=True)
     # Per-workspace limit overrides; empty means the platform default (see usage.py)
+    plan = models.CharField(max_length=20, default="free", choices=[
+        ("free", "Free (PKR 0)"), ("solo_pro", "Solo Pro (PKR 1,499/month)"),
+        ("team", "Team (PKR 7,999/month)"), ("business", "Business (PKR 24,999/month)"),
+    ])
     limit_documents = models.PositiveIntegerField(null=True, blank=True)
     limit_storage_mb = models.PositiveIntegerField(null=True, blank=True)
     limit_questions_per_day = models.PositiveIntegerField(null=True, blank=True)

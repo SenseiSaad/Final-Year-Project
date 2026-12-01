@@ -117,7 +117,11 @@ def read_meeting(room, message):
 
 
 def wants_assistant(message):
-    return bool(MENTION.search(message.content))
+    return wants_assistant_text(message.content)
+
+
+def wants_assistant_text(text):
+    return bool(MENTION.search(text or ""))
 
 
 NOTES_SYSTEM = """You take notes for a person from a workplace chat room conversation. Reply with one JSON object and nothing else: {"title": "short title", "body": "the notes"}.

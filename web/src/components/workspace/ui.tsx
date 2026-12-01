@@ -136,5 +136,5 @@ export function ConfirmModal({
 
 /* Padded, centred page body for ordinary screens */
 export function Page({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("mx-auto w-full max-w-[1240px] p-5 sm:p-8 lg:p-10", className)} {...props} />;
+  return <div className={cn("mx-auto w-full max-w-[1440px] p-5 sm:p-8 lg:px-10 lg:py-9", className)} {...props} />;
 }

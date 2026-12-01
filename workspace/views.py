@@ -22,8 +22,9 @@ from django.views.decorators.http import require_http_methods
 
 from . import access, authn
 from .hierarchy import can_view_member, subordinate_ids
-from . import extras, forms, meetings, moderation, providers, router, services, shares, usage
+from . import extras, forms, meetings, moderation, providers, roomai, router, services, shares, usage
 from .audit import ORIGIN, append_audit, describe_device, people_summary, verify_chain
+from . import abuse
 from .models import (
     AIMessage,
     AIThread,
@@ -91,6 +92,10 @@ def api(*methods, perm=None, public=False, org=False, org_write=False):
                 result = view(request, actor, *args, **kwargs)
             except ApiError as exc:
                 return JsonResponse({"error": exc.message, **exc.extra}, status=exc.status)
+            except abuse.Blocked as exc:
+                response = JsonResponse({"error": exc.message, "kind": exc.kind, "retry_after": exc.retry_after}, status=429)
+                response["Retry-After"] = str(exc.retry_after)
+                return response
             if isinstance(result, tuple):
                 return JsonResponse(result[0], status=result[1])
             if isinstance(result, dict):
@@ -473,6 +478,7 @@ def ai_settings(request, actor):
 
 @api("POST", perm="ai.settings")
 def ai_route_preview(request, actor):
+    abuse.limit(actor, "preview")
     """Where a piece of text would be sent, so an Owner can try the rules without calling any model. Nothing is stored."""
     payload = body(request)
     task = payload.get("task") or "form_draft"
@@ -536,6 +542,7 @@ def documents(request, actor):
 
     if not (actor.can("documents.upload") or actor.can("documents.manage")):
         raise ApiError("Your role cannot upload documents.", 403)
+    abuse.limit(actor, "upload")
     upload = request.FILES.get("file")
     if not upload:
         raise ApiError("Choose a file to upload.")
@@ -692,6 +699,7 @@ def document_shares(request, actor, document_id):
     if request.method == "GET":
         rows = document.shares.filter(revoked_at=None).select_related("recipient__workspace")
         return {"shares": [share_json(s) for s in rows]}
+    abuse.limit(actor, "share")
     payload = body(request)
     code = str(payload.get("company_code") or "").strip().upper()
     if code:
@@ -789,6 +797,7 @@ def moderate(actor, text, where):
     labels = moderation.scan(text)
     if labels:
         append_audit(actor, "moderation.flag", where, "", {"kinds": labels})
+        abuse.strike(actor, "moderation")
         raise ApiError(moderation.message_for(labels), 422, flagged=labels)
 
 
@@ -796,7 +805,9 @@ def ask_inputs(actor, thread, payload):
     """Validate a question and read the model choice (Auto, or a provider and model). Raises ApiError when the
     question may not be asked."""
     question = text_field(payload, "question", "Question", max_length=4000)
+    abuse.limit(actor, "question")
     moderate(actor, question, "chat")
+    abuse.injection(actor, question, "chat")
     try:
         usage.check_question(thread.workspace)
     except usage.LimitReached as exc:
@@ -818,6 +829,8 @@ def document_model(actor, thread, provider, model):
     except router.CloudBlocked as exc:
         append_audit(actor, "ai.cloud_blocked", "chat", thread.pk, {"task": "doc_qa", "provider": provider})
         raise ApiError(str(exc), 403) from None
+    if decision.cloud:
+        abuse.cloud_budget(actor)
     return decision.provider, decision.model
 
 
@@ -1060,7 +1073,12 @@ def team_messages(request, actor, room_id):
         raise ApiError("Your role cannot post in rooms.", 403)
     payload = body(request)
     content = text_field(payload, "content", "Message", max_length=4000)
+    abuse.limit(actor, "room_message")
+    abuse.repeated(actor, content, "team_room")
     moderate(actor, content, "team_room")
+    if room.meeting_assistant and roomai.wants_assistant_text(content):
+        abuse.limit(actor, "assistant")
+        abuse.injection(actor, content, "team_room")
     message = TeamMessage.objects.create(room=room, sender=actor.persona, sender_label=actor.label, content=content)
     append_audit(actor, "team.message.create", "team_room", room.pk, {"room": room.name, "length": len(content)})
     try:
@@ -1077,6 +1095,7 @@ def team_typing(request, actor, room_id):
     room = visible_room(actor, room_id)
     if not actor.can("rooms.post"):
         raise ApiError("Your role cannot post in rooms.", 403)
+    abuse.limit(actor, "typing")
     RoomTyping.objects.update_or_create(room=room, member=actor.persona, defaults={"updated_at": timezone.now()})
     return {"ok": True}
 
@@ -1086,6 +1105,7 @@ def team_message_edit(request, actor, room_id, message_id):
     """Change the text of a message. Your own, or anyone's up to your rank if you are an Admin or higher."""
     room = visible_room(actor, room_id)
     message = fetch(TeamMessage, message_id, "Message", room.messages.select_related("sender__role"))
+    abuse.limit(actor, "edit")
     if not can_edit_message(actor, message):
         raise ApiError("You can only edit your own messages. Admins and the Owner can edit others'.", 403)
     if not actor.can("rooms.post"):
@@ -1194,6 +1214,11 @@ def members(request, actor):
         return {"members": [member_json(m) for m in members_queryset()]}
     from .auth_views import create_member
 
+    abuse.limit(actor, "invite")
+    try:
+        usage.check_members(actor.persona.workspace)
+    except usage.LimitReached as exc:
+        raise ApiError(str(exc), 403) from None
     member, temp = create_member(request, actor)
     return {"member": member_json(fetch(Membership, member.pk, queryset=members_queryset())), "temp_password": temp}, 201
 

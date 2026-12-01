@@ -30,17 +30,19 @@ export function AccountView() {
   const resource = useResource(load);
 
   return (
-    <Page className="grid max-w-[880px] gap-6">
+    <Page className="grid gap-6">
       <PageHeader title="Account" description="Your details and your data." />
       {resource.error && <ErrorNote message={resource.error} onRetry={resource.reload} />}
       {!resource.data ? (
         !resource.error && <Skeleton className="h-96" />
       ) : (
-        <>
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           <Profile account={resource.data} onSaved={(account) => resource.setData(() => account)} />
-          <YourData />
-          <WorkspaceCard />
-        </>
+          <div className="grid gap-6">
+            <WorkspaceCard />
+            <YourData />
+          </div>
+        </div>
       )}
     </Page>
   );

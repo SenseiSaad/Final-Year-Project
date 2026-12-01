@@ -303,7 +303,7 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
       <div className="relative min-h-0 flex-1">
         <div ref={scroller} onScroll={onScroll} role="log" aria-live={loaded ? "polite" : "off"} aria-label={`${room.name} messages`} className="h-full overflow-y-auto overscroll-contain">
           {!loaded && (
-            <div className="mx-auto grid w-full max-w-[46rem] gap-4 px-5 py-8 sm:px-8" role="status" aria-label="Loading messages">
+            <div className="mx-auto grid w-full max-w-[60rem] gap-4 px-5 py-8 sm:px-8" role="status" aria-label="Loading messages">
               <Skeleton className="h-10 w-2/3" />
               <Skeleton className="h-10 w-1/2" />
               <Skeleton className="h-10 w-3/4" />
@@ -323,7 +323,7 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
       </div>
 
       <div className="shrink-0 border-t border-line">
-        <div className="mx-auto grid w-full max-w-[46rem] gap-3 px-5 pb-4 pt-3 sm:px-8">
+        <div className="mx-auto grid w-full max-w-[60rem] gap-3 px-5 pb-4 pt-3 sm:px-8">
           {error && <ErrorNote message={error} />}
           <p className="h-5 truncate text-[13px] leading-5 text-ink-3" aria-live="polite">
             {typing.length > 0 && (typing.length === 1 ? `${typing[0]} is typing…` : typing.length === 2 ? `${typing[0]} and ${typing[1]} are typing…` : `${typing[0]} and ${typing.length - 1} others are typing…`)}

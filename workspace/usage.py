@@ -1,5 +1,4 @@
 """Per-workspace usage and limits. Defaults come from the environment, a workspace may carry its own override."""
-import os
 from datetime import timedelta
 
 from django.db.models import Count, Q, Sum
@@ -8,13 +7,6 @@ from django.utils import timezone
 
 from .models import AIMessage, DocumentChunk, Membership, WorkspaceDocument
 
-DEFAULTS = {"documents": 50, "storage_mb": 500, "questions_per_day": 200}
-ENV = {
-    "documents": "DOCUTRUST_LIMIT_DOCUMENTS",
-    "storage_mb": "DOCUTRUST_LIMIT_STORAGE_MB",
-    "questions_per_day": "DOCUTRUST_LIMIT_QUESTIONS_PER_DAY",
-}
-FIELD = {"documents": "limit_documents", "storage_mb": "limit_storage_mb", "questions_per_day": "limit_questions_per_day"}
 MB = 1024 * 1024
 
 
@@ -23,13 +15,10 @@ class LimitReached(Exception):
 
 
 def limit(workspace, key):
-    own = getattr(workspace, FIELD[key])
-    if own:
-        return own
-    try:
-        return max(1, int(os.environ.get(ENV[key], DEFAULTS[key])))
-    except (TypeError, ValueError):
-        return DEFAULTS[key]
+    """The workspace's own override, an environment override, or its plan's limit (see ``plans``)."""
+    from . import plans
+
+    return plans.limit(workspace, key)
 
 
 def _start_of_today():
@@ -45,8 +34,13 @@ def storage_bytes(workspace_id):
     return WorkspaceDocument.objects.filter(workspace_id=workspace_id).aggregate(n=Sum("size_bytes"))["n"] or 0
 
 
-def check_upload(workspace, new_bytes, replacing=False, new_document=True):
+def check_upload(workspace, new_bytes, replacing=False, new_document=True, owner=None):
     docs = WorkspaceDocument.objects.filter(workspace_id=workspace.pk).count()
+    if new_document and owner is not None:
+        # The proposal's per-person cap, so one member cannot fill the whole workspace
+        own = WorkspaceDocument.objects.filter(workspace_id=workspace.pk, owner=owner).count()
+        if own >= limit(workspace, "documents_per_member"):
+            raise LimitReached(f"You have reached your limit of {limit(workspace, 'documents_per_member')} documents. Delete one of yours first.")
     if new_document and docs >= limit(workspace, "documents"):
         raise LimitReached(f"This workspace has reached its limit of {limit(workspace, 'documents')} documents. Delete one first.")
     cap = limit(workspace, "storage_mb") * MB
@@ -61,6 +55,8 @@ def check_question(workspace):
 
 
 def summary(workspace, days=14):
+    from . import plans
+
     wid = workspace.pk
     today = timezone.localdate()
     first = today - timedelta(days=days - 1)
@@ -99,7 +95,9 @@ def summary(workspace, days=14):
     docs = WorkspaceDocument.objects.filter(workspace_id=wid)
     used_storage = storage_bytes(wid)
     return {
+        "plan": plans.describe(workspace),
         "limits": {
+            "members": {"used": Membership.objects.filter(workspace_id=wid, status="active").count(), "limit": limit(workspace, "members")},
             "documents": {"used": docs.count(), "limit": limit(workspace, "documents")},
             "storage_bytes": {"used": used_storage, "limit": limit(workspace, "storage_mb") * MB},
             "questions_today": {"used": questions_today(wid), "limit": limit(workspace, "questions_per_day")},
@@ -125,3 +123,10 @@ def summary(workspace, days=14):
         "daily": daily,
         "top_askers": [{"id": m["thread__owner_id"], "name": m["thread__owner__display_name"], "questions": m["questions"]} for m in members],
     }
+
+
+def check_members(workspace, adding=1):
+    active = Membership.objects.filter(workspace_id=workspace.pk, status="active").count()
+    cap = limit(workspace, "members")
+    if active + adding > cap:
+        raise LimitReached(f"This workspace's plan allows {cap} people. Remove someone or move to a larger plan first.")

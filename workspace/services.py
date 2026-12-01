@@ -18,6 +18,7 @@ from .retrieval import (
     index_signature,
     signature_note,
     ALLOWED_EXTENSIONS,
+    MAX_TEXT_CHARACTERS,
     MIME_BY_EXTENSION,
     UNSUPPORTED_MESSAGE,
     extract_text,
@@ -67,12 +68,19 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
     if len(content) > limit:
         raise ValueError(_size_message(limit))
     try:
-        usage.check_upload(actor.persona.workspace, len(content))
+        usage.check_upload(actor.persona.workspace, len(content), owner=actor.persona)
     except usage.LimitReached as exc:
         raise ValueError(str(exc)) from None
-    chunks = split_chunks(extract_text(filename, content))
+    pages = extract_text(filename, content)
+    if sum(len(text or "") for _page, text in pages) > MAX_TEXT_CHARACTERS:
+        raise ValueError("This file holds more text than one document may (about 3 million characters). Split it into smaller files.")
+    chunks = split_chunks(pages)
     if not chunks:
         raise ValueError("No readable text was found in this file.")
+    from .abuse import INJECTION
+
+    # Text that tries to steer the assistant is kept (it may be quoted on purpose) but the Owner is told it is there
+    planted = any(INJECTION.search(text or "") for _page, text in pages)
 
     document = WorkspaceDocument(
             workspace_id=actor.workspace_id,
@@ -110,6 +118,8 @@ def store_document(*, actor, uploaded_file, title, department, access_mode, gran
                 "department": department.name if department else "Company-wide",
                 "access_mode": access_mode,
             })
+            if planted:
+                append_audit(actor, "abuse.injection_in_document", "document", document.pk, {"title": document.title})
     except Exception:
         if stored_name:
             document.file.storage.delete(stored_name)

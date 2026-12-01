@@ -97,7 +97,7 @@ export function RoomMessages({
   }
 
   return (
-    <ol className="mx-auto w-full max-w-[46rem] px-5 pb-4 sm:px-8">
+    <ol className="mx-auto w-full max-w-[60rem] px-5 pb-4 sm:px-8">
       {days.map((day) => (
         <li key={day.key}>
           <div className="flex items-center gap-4 py-5" role="separator" aria-label={day.label}>

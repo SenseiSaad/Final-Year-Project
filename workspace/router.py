@@ -207,6 +207,12 @@ def run(actor, task, system, prompt, requested=None, model=None, scan=None, temp
     workspace = actor.persona.workspace if actor else None
     decision = decide(workspace, task, prompt if scan is None else scan, requested, model)
     if decision.cloud:
+        from . import abuse
+
+        try:
+            abuse.cloud_budget(actor)
+        except abuse.Blocked as exc:
+            raise providers.ProviderUnavailable(decision.provider, exc.message) from None
         append_audit(actor, "ai.cloud_send", "ai", "", {
             "task": task, "provider": decision.provider, "model": decision.model,
             "characters": len(system) + len(prompt), "why": decision.reason,

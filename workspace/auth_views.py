@@ -271,6 +271,13 @@ def invites(request, actor):
         if not actor.can("users.invite"):
             rows = rows.filter(created_by=actor.persona)
         return {"invites": [invite_json(i) for i in rows[:200]]}
+    from . import abuse, usage
+
+    abuse.limit(actor, "invite")
+    try:
+        usage.check_members(actor.persona.workspace)
+    except usage.LimitReached as exc:
+        raise ApiError(str(exc), 403) from None
     payload = body(request)
     email = clean_email(payload)
     role = WorkspaceRole.objects.filter(workspace_id=actor.workspace_id, code=payload.get("role")).first()

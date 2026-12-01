@@ -201,6 +201,17 @@ WORKSPACE_CORS_ALLOWED_ORIGINS = tuple(
 # The Django admin is the only user of Django sessions. Keep them stateless.
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 
+# Sign-in throttling and abuse counters must be shared by every server instance (Vercel runs many), so they live in
+# a database table. Created by migration 0023; locmem would let each instance count on its own.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "docutrust_cache",
+        "TIMEOUT": 3600,
+        "OPTIONS": {"MAX_ENTRIES": 50_000, "CULL_FREQUENCY": 4},
+    }
+}
+
 # Behind a proxy (CloudFront, Vercel) -------------------------------------------------------------------------
 # The workspace sign-in cookies are first-party: the website proxies /api/workspace/ to this server, so the
 # browser only ever talks to one site. "Lax" is therefore right; use "None" only if the API has its own domain.
@@ -214,6 +225,9 @@ ORIGIN_SECRET = os.environ.get("DOCUTRUST_ORIGIN_SECRET", "")
 CSRF_TRUSTED_ORIGINS = env_list("DOCUTRUST_CSRF_TRUSTED_ORIGINS") + [f"https://{host}" for host in VERCEL_HOSTS]
 if os.environ.get("VERCEL") or os.environ.get("DOCUTRUST_BEHIND_PROXY", "").lower() in {"1", "true", "yes"}:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if os.environ.get("VERCEL"):
+    SECURE_HSTS_SECONDS = 63072000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

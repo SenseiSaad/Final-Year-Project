@@ -394,16 +394,63 @@ def stream_answer(provider, model, question, chunks):
     return stream_text(provider, model, SYSTEM_PROMPT, build_prompt(question, chunks, max_chars), temperature=0.1)
 
 
+GEMINI_EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIMENSIONS = 768
+GEMINI_EMBED_BATCH = 100
+
+
+def embedding_backend():
+    """Which service builds the vectors: ("ollama", model), ("gemini", model), or ("", "") when vector search is off.
+
+    DOCUTRUST_EMBED_MODEL names an Ollama model, or "gemini:<model>" for Gemini. Left empty, the beta (cloud mode with
+    a Gemini key) uses Gemini, because a hosted server has no Ollama; private mode keeps keyword search only.
+    DOCUTRUST_EMBED_PROVIDER=off switches vectors off everywhere."""
+    if os.environ.get("DOCUTRUST_EMBED_PROVIDER", "").strip().lower() == "off":
+        return "", ""
+    model = os.environ.get("DOCUTRUST_EMBED_MODEL", "").strip()
+    if model.startswith("gemini:"):
+        return "gemini", model.split(":", 1)[1] or GEMINI_EMBED_MODEL
+    if model:
+        return "ollama", model
+    if ai_mode() == "cloud" and _config("gemini")["api_key"]:
+        return "gemini", os.environ.get("DOCUTRUST_GEMINI_EMBED_MODEL", "").strip() or GEMINI_EMBED_MODEL
+    return "", ""
+
+
 def embedding_model():
-    """Name of the Ollama embedding model, or '' when vector search is switched off."""
-    return os.environ.get("DOCUTRUST_EMBED_MODEL", "").strip()
+    """The name stored in each document's index signature, or '' when vector search is switched off."""
+    backend, model = embedding_backend()
+    return f"gemini:{model}" if backend == "gemini" else model
 
 
-def embed_texts(texts):
-    """Embed texts with the configured Ollama model. Raises ProviderUnavailable or ProviderFailure."""
-    model = embedding_model()
-    if not model:
+def _gemini_embed(model, texts, task):
+    cfg = _config("gemini")
+    if not cfg["api_key"]:
+        raise ProviderUnavailable("gemini", "Set DOCUTRUST_GEMINI_API_KEY on the Django server.")
+    url = f"{cfg['base_url']}/v1beta/models/{urllib.parse.quote(model, safe='-._')}:batchEmbedContents"
+    vectors = []
+    for start in range(0, len(texts), GEMINI_EMBED_BATCH):
+        batch = texts[start:start + GEMINI_EMBED_BATCH]
+        body = {"requests": [
+            {"model": f"models/{model}", "content": {"parts": [{"text": text[:8000]}]}, "taskType": task, "outputDimensionality": EMBED_DIMENSIONS}
+            for text in batch
+        ]}
+        result = _post_json(url, body, headers={"x-goog-api-key": cfg["api_key"]}, timeout=60)
+        rows = result.get("embeddings") if isinstance(result, dict) else None
+        if not isinstance(rows, list) or len(rows) != len(batch) or not all(isinstance(r, dict) and r.get("values") for r in rows):
+            raise ProviderFailure("The embedding model returned an unexpected answer.")
+        vectors.extend(r["values"] for r in rows)
+    return vectors
+
+
+def embed_texts(texts, task="RETRIEVAL_DOCUMENT"):
+    """Embed texts with the configured model. ``task`` is RETRIEVAL_DOCUMENT for passages and RETRIEVAL_QUERY for
+    questions (Gemini uses it; Ollama ignores it). Raises ProviderUnavailable or ProviderFailure."""
+    backend, model = embedding_backend()
+    if not backend:
         raise ProviderUnavailable("local", "No embedding model is configured.")
+    if backend == "gemini":
+        return _gemini_embed(model, list(texts), task)
     cfg = _config("local")
     if _ollama_models(cfg["base_url"]) is None:
         raise ProviderUnavailable("local", f"Ollama is not reachable at {cfg['base_url']}.")
@@ -414,9 +461,9 @@ def embed_texts(texts):
     return vectors
 
 
-def try_embed(texts):
+def try_embed(texts, task="RETRIEVAL_DOCUMENT"):
     """Vectors for the texts, or None when embeddings are off or the model cannot be reached."""
     try:
-        return embed_texts(texts)
+        return embed_texts(texts, task)
     except (ProviderUnavailable, ProviderFailure):
         return None
