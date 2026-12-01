@@ -125,9 +125,9 @@ function EventRow({ event, showActor, broken }: { event: AuditEventItem; showAct
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "grid h-14 w-full items-center gap-x-3 px-4 text-left transition-colors duration-150",
+          "grid min-h-14 w-full items-center gap-x-4 px-4 py-2 text-left transition-colors duration-150",
           broken ? "hover:bg-danger-soft" : "hover:bg-deep",
-          showActor ? "grid-cols-[16px_minmax(0,1fr)_16px] md:grid-cols-[16px_56px_minmax(0,1fr)_176px_176px_16px]" : "grid-cols-[16px_minmax(0,1fr)_16px] md:grid-cols-[16px_56px_minmax(0,1fr)_176px_16px]",
+          showActor ? "grid-cols-[16px_minmax(0,1fr)_16px] md:grid-cols-[16px_56px_minmax(0,1fr)_200px_190px_16px]" : "grid-cols-[16px_minmax(0,1fr)_16px] md:grid-cols-[16px_56px_minmax(0,1fr)_176px_16px]",
         )}
       >
         <span aria-hidden="true" className="grid size-4 place-items-center">
@@ -139,10 +139,8 @@ function EventRow({ event, showActor, broken }: { event: AuditEventItem; showAct
         </span>
         <span className="font-mono text-[12px] tabular-nums text-ink-3 max-md:hidden">#{event.sequence}</span>
         <span className="min-w-0">
-          <span className="flex items-baseline gap-2">
-            <span className={cn("shrink-0 text-[14px] font-medium", labelIsRaw(event.event_type) && "font-mono text-[13px]")}>{eventLabel(event.event_type)}</span>
-            {summary && <span className="min-w-0 truncate text-[13px] text-ink-2">{summary}</span>}
-          </span>
+          <span className={cn("block truncate text-[14px] font-medium", labelIsRaw(event.event_type) && "font-mono text-[13px]")}>{eventLabel(event.event_type)}</span>
+          {summary && <span className="block truncate text-[13px] leading-5 text-ink-2">{summary}</span>}
           <span className="block truncate text-[12px] leading-5 text-ink-3 md:hidden">
             #{event.sequence} · {showActor ? `${event.actor} · ` : ""}
             {formatWhen(event.timestamp)}

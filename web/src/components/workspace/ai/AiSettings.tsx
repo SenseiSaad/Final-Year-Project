@@ -42,6 +42,41 @@ type Preview = { blocked: boolean; reason: string; provider: string; model: stri
 
 const description = "Each job runs on the model that fits it, and every send to a cloud model is recorded.";
 
+/* What each choice changes, per mode. Beta mode sends to Gemini by default; private mode keeps stored documents on a local model. */
+const impact: Record<"cloud" | "private", { rows: string[]; cells: Record<string, string[]> }> = {
+  cloud: {
+    rows: ["Questions about your documents", "Drafts and team room AI", "Text with emails, phone numbers or secrets", "Speed"],
+    cells: {
+      privacy: [
+        "Answered by a local model on the server. The hosted beta has none, so AI answers will not work until one is installed.",
+        "Local model only.",
+        "Local model only.",
+        "As fast as the local model, which depends on the machine.",
+      ],
+      balanced: [
+        "Gemini reads the passages it needs and answers.",
+        "Gemini.",
+        "Stays on the local model when one is installed.",
+        "Fast and good wording.",
+      ],
+      speed: [
+        "Gemini, unless a local model has been answering faster.",
+        "Gemini, unless a local model has been faster.",
+        "Stays on the local model when one is installed.",
+        "Picks whichever model answered quickest lately.",
+      ],
+    },
+  },
+  private: {
+    rows: ["Questions about your documents", "Drafts and team room AI", "Text with emails, phone numbers or secrets", "Speed"],
+    cells: {
+      privacy: ["Local model.", "Local model.", "Local model.", "Depends on the machine."],
+      balanced: ["Local model, always.", "Gemini when you allow it, for better wording.", "Local model.", "Good wording where cloud is allowed."],
+      speed: ["Local model, always.", "Whichever model answered quickest lately.", "Local model.", "Fastest available."],
+    },
+  },
+};
+
 const priorityHelp: Record<string, string> = {
   privacy: "Everything stays on the workspace server. Cloud models are never used.",
   balanced: "Typed text with nothing sensitive goes to the better writer (a cloud model) when allowed. Everything else stays local.",
@@ -75,20 +110,21 @@ export function AiSettings() {
 }
 
 function Loaded() {
-  const { request, refresh } = useWorkspace();
+  const { request, refresh, boot } = useWorkspace();
+  const kind = boot?.workspace.kind ?? "organization";
   const load = useCallback((signal: AbortSignal) => request<Settings>("/ai-settings/", { signal }), [request]);
   const { data, error, reload } = useResource(load);
   return (
-    <Page className="max-w-[940px]">
+    <Page className="max-w-[1320px]">
       <PageHeader title="AI settings" description={description} />
       {error && !data && <div className="mt-8"><ErrorNote message={error} onRetry={reload} /></div>}
       {!data && !error && <Skeleton className="mt-8 h-64 rounded-[16px]" />}
-      {data && <Form settings={data} onSaved={() => { reload(); void refresh?.(); }} request={request} />}
+      {data && <Form settings={data} kind={kind} onSaved={() => { reload(); void refresh?.(); }} request={request} />}
     </Page>
   );
 }
 
-function Form({ settings, onSaved, request }: { settings: Settings; onSaved: () => void; request: ReturnType<typeof useWorkspace>["request"] }) {
+function Form({ settings, kind, onSaved, request }: { settings: Settings; kind: "solo" | "organization"; onSaved: () => void; request: ReturnType<typeof useWorkspace>["request"] }) {
   const { notify } = useToast();
   const [allowCloud, setAllowCloud] = useState(settings.allow_cloud);
   const [priority, setPriority] = useState(settings.priority);
@@ -131,6 +167,7 @@ function Form({ settings, onSaved, request }: { settings: Settings; onSaved: () 
 
   return (
     <div className="mt-8 grid gap-6">
+      <Explainer settings={settings} kind={kind} />
       {settings.mode === "cloud" && (
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
@@ -143,6 +180,9 @@ function Form({ settings, onSaved, request }: { settings: Settings; onSaved: () 
         </Card>
       )}
 
+
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="grid gap-6">
       <Card className="overflow-hidden">
         <div className="px-5 pb-1 pt-5 sm:px-6 sm:pt-6">
           <h2 className="text-[16px] font-medium">Where each job runs</h2>
@@ -192,9 +232,12 @@ function Form({ settings, onSaved, request }: { settings: Settings; onSaved: () 
         </p>
       </Card>
 
+      <Tester request={request} dirty={dirty} />
+        </div>
+        <div className="grid gap-6">
       <Card className="p-5 sm:p-6">
         <h2 className="text-[16px] font-medium">What matters most</h2>
-        <div role="radiogroup" aria-label="Priority" className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Priority" className="mt-4 grid gap-3">
           {settings.priorities.map((p) => (
             <button
               key={p.id}
@@ -223,24 +266,6 @@ function Form({ settings, onSaved, request }: { settings: Settings; onSaved: () 
         </label>
         <p className="mt-1 pl-7 text-[13px] leading-[20px] text-ink-3">Turn this off to keep every job on the workspace server, whatever is switched on above.</p>
       </Card>
-
-      {settings.policy.notes.length > 0 && (
-        <Card className="p-5 sm:p-6">
-          <h2 className="text-[16px] font-medium">Worth knowing</h2>
-          <ul className="mt-3 grid gap-2">
-            {settings.policy.notes.map((note) => (
-              <li key={note.text} className="flex gap-3 text-[14px] leading-[22px] text-ink-2">
-                <Tag tone={note.tone === "warn" ? "danger" : "neutral"} className="h-fit shrink-0">
-                  {note.tone === "warn" ? "Fix" : "Note"}
-                </Tag>
-                {note.text}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      <Tester request={request} dirty={dirty} />
 
       <Card className="p-5 sm:p-6">
         <h2 className="text-[16px] font-medium">Starting model in the chat</h2>
@@ -277,6 +302,25 @@ function Form({ settings, onSaved, request }: { settings: Settings; onSaved: () 
         </div>
         {current && !current.available && <p className="mt-3 text-[13px] text-ink-3">{current.note}</p>}
       </Card>
+
+      {settings.policy.notes.length > 0 && (
+        <Card className="p-5 sm:p-6">
+          <h2 className="text-[16px] font-medium">Worth knowing</h2>
+          <ul className="mt-3 grid gap-2">
+            {settings.policy.notes.map((note) => (
+              <li key={note.text} className="flex gap-3 text-[14px] leading-[22px] text-ink-2">
+                <Tag tone={note.tone === "warn" ? "danger" : "neutral"} className="h-fit shrink-0">
+                  {note.tone === "warn" ? "Fix" : "Note"}
+                </Tag>
+                {note.text}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+        </div>
+      </div>
 
       <div className="flex flex-wrap items-center gap-4">
         <Button loading={busy} disabled={!dirty} onClick={() => void save()}>
@@ -341,6 +385,62 @@ function Tester({ request, dirty }: { request: ReturnType<typeof useWorkspace>["
           </p>
         )}
         {error && <ErrorNote message={error} />}
+      </div>
+    </Card>
+  );
+}
+
+
+/* How to use the page, and what each choice changes. Written for the kind of account looking at it. */
+function Explainer({ settings, kind }: { settings: Settings; kind: "solo" | "organization" }) {
+  const table = impact[settings.mode];
+  const solo = kind === "solo";
+  return (
+    <Card className="p-5 sm:p-6">
+      <h2 className="text-[16px] font-medium">How this page works</h2>
+      <div className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <div className="text-[14px] leading-[22px] text-ink-2">
+          <p>
+            {solo
+              ? "This is your personal workspace, so these settings apply to your own questions, drafts and notes. Nobody else is affected."
+              : "You are setting this for everyone in the organization. Members cannot change it, and it applies to every question, draft and team room."}
+          </p>
+          <ol className="mt-3 grid list-decimal gap-1.5 pl-5">
+            <li>Pick what matters most: privacy, a balance, or speed.</li>
+            <li>Decide whether cloud models may be used at all.</li>
+            <li>Type an example under “Try it” to see where it would go. Nothing is sent.</li>
+            <li>Save. The table updates and the new rule applies to the next request.</li>
+          </ol>
+          <p className="mt-3 text-ink-3">
+            Documents are always checked as the person asking, so a model only ever sees passages that person may open. Every send to a cloud model is recorded without its text.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left text-[13px] leading-[20px]">
+            <caption className="sr-only">What each priority changes</caption>
+            <thead>
+              <tr className="border-b border-line text-ink-3">
+                <th scope="col" className="w-[26%] py-2 pr-3 font-normal">When</th>
+                {settings.priorities.map((p) => (
+                  <th key={p.id} scope="col" className={cn("py-2 pr-3 font-medium text-ink", p.id === settings.priority && "underline decoration-line-strong underline-offset-4")}>
+                    {p.label}
+                    {p.id === settings.priority && <span className="ml-1.5 font-normal text-ink-3">(current)</span>}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, i) => (
+                <tr key={row} className="border-b border-line last:border-b-0 align-top">
+                  <th scope="row" className="py-2.5 pr-3 font-normal text-ink-2">{row}</th>
+                  {settings.priorities.map((p) => (
+                    <td key={p.id} className="py-2.5 pr-3 text-ink-2">{table.cells[p.id]?.[i]}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </Card>
   );

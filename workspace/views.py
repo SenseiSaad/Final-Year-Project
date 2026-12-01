@@ -64,7 +64,7 @@ class ApiError(Exception):
         self.message, self.status, self.extra = message, status, extra
 
 
-def api(*methods, perm=None, public=False):
+def api(*methods, perm=None, public=False, org=False, org_write=False):
     """Resolve the signed-in member, enforce an optional permission, and map errors to JSON."""
 
     def decorator(view):
@@ -85,6 +85,8 @@ def api(*methods, perm=None, public=False):
                         raise ApiError("Change your temporary password first.", 403, must_change_password=True)
                 if perm and not actor.can(perm):
                     raise ApiError("You do not have permission to do that.", 403)
+                if (org or (org_write and request.method != "GET")) and actor.persona.workspace.kind == "solo":
+                    raise ApiError("This is only available to organization accounts.", 404)
                 result = view(request, actor, *args, **kwargs)
             except ApiError as exc:
                 return JsonResponse({"error": exc.message, **exc.extra}, status=exc.status)
@@ -366,7 +368,7 @@ def bootstrap(request, actor):
             "max_upload_bytes": services.max_upload_bytes(),
             "extensions": sorted(ALLOWED_EXTENSIONS),
         },
-        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name, "code": actor.persona.workspace.company_code},
+        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name, "code": actor.persona.workspace.company_code, "kind": actor.persona.workspace.kind},
     }
 
 
@@ -984,7 +986,7 @@ def apply_room_fields(payload, room, actor, *, creating):
     return members
 
 
-@api("GET", "POST")
+@api("GET", "POST", org=True)
 def team_rooms(request, actor):
     if request.method == "GET":
         scope = AccessScope(actor)
@@ -1005,7 +1007,7 @@ def team_rooms(request, actor):
     return {"room": room_json(fetch(TeamRoom, room.pk, queryset=rooms_queryset()), actor)}, 201
 
 
-@api("PATCH", "DELETE")
+@api("PATCH", "DELETE", org=True)
 def team_room_detail(request, actor, room_id):
     room = visible_room(actor, room_id)
     if room.is_general or not (actor.can("rooms.view_all") or room.created_by_id == actor.persona.pk):
@@ -1028,7 +1030,7 @@ def team_room_detail(request, actor, room_id):
     return {"room": room_json(fetch(TeamRoom, room.pk, queryset=rooms_queryset()), actor)}
 
 
-@api("GET", "POST")
+@api("GET", "POST", org=True)
 def team_messages(request, actor, room_id):
     room = visible_room(actor, room_id)
     if request.method == "GET":
@@ -1063,7 +1065,7 @@ def team_messages(request, actor, room_id):
     return {"message": room_message_json(message, actor)}, 201
 
 
-@api("PATCH")
+@api("PATCH", org=True)
 def team_message_edit(request, actor, room_id, message_id):
     """Change the text of a message. Your own, or anyone's up to your rank if you are an Admin or higher."""
     room = visible_room(actor, room_id)
@@ -1088,7 +1090,7 @@ def team_message_edit(request, actor, room_id, message_id):
 
 # ------------------------------------------------------------------ directory
 
-@api("GET", "POST")
+@api("GET", "POST", org_write=True)
 def departments(request, actor):
     if request.method == "GET":
         return {"departments": [department_json(d) for d in ws(Department).all()]}
@@ -1110,7 +1112,7 @@ def departments(request, actor):
     return {"department": department_json(department)}, 201
 
 
-@api("PATCH", "DELETE", perm="departments.manage")
+@api("PATCH", "DELETE", perm="departments.manage", org_write=True)
 def department_detail(request, actor, department_id):
     department = fetch(Department, department_id, "Department")
     if request.method == "DELETE":
@@ -1170,7 +1172,7 @@ def apply_member_fields(payload, member, actor):
         raise ApiError("; ".join(m for msgs in exc.message_dict.values() for m in msgs)) from None
 
 
-@api("GET", "POST")
+@api("GET", "POST", org_write=True)
 def members(request, actor):
     if request.method == "GET":
         return {"members": [member_json(m) for m in members_queryset()]}
@@ -1180,7 +1182,7 @@ def members(request, actor):
     return {"member": member_json(fetch(Membership, member.pk, queryset=members_queryset())), "temp_password": temp}, 201
 
 
-@api("PATCH")
+@api("PATCH", org_write=True)
 def member_detail(request, actor, member_id):
     member = fetch(Membership, member_id, "Member", members_queryset())
     payload = body(request)
@@ -1210,7 +1212,7 @@ def parse_permissions(payload, actor):
     return permissions
 
 
-@api("GET", "POST")
+@api("GET", "POST", org_write=True)
 def roles(request, actor):
     if request.method == "GET":
         return {"roles": [role_json(r) for r in ws(WorkspaceRole).all()]}
@@ -1236,7 +1238,7 @@ def roles(request, actor):
     return {"role": role_json(role)}, 201
 
 
-@api("PATCH", "DELETE", perm="roles.edit")
+@api("PATCH", "DELETE", perm="roles.edit", org_write=True)
 def role_detail(request, actor, role_id):
     role = fetch(WorkspaceRole, role_id, "Role")
     if request.method == "DELETE":
@@ -1450,7 +1452,7 @@ def apply_announcement_fields(payload, item, *, creating):
         item.pinned = payload["pinned"]
 
 
-@api("GET", "POST")
+@api("GET", "POST", org=True)
 def announcements(request, actor):
     if request.method == "GET":
         return {"announcements": [announcement_json(a) for a in ws(Announcement).all()[:200]]}
@@ -1463,7 +1465,7 @@ def announcements(request, actor):
     return {"announcement": announcement_json(item)}, 201
 
 
-@api("PATCH", "DELETE", perm="announcements.manage")
+@api("PATCH", "DELETE", perm="announcements.manage", org=True)
 def announcement_detail(request, actor, announcement_id):
     item = fetch(Announcement, announcement_id, "Announcement")
     if request.method == "DELETE":

@@ -49,25 +49,27 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 function useNav(): NavItem[][] {
   const { boot } = useWorkspace();
   const caps = boot?.capabilities;
+  // Personal accounts have no team, so team features are not offered
+  const org = boot?.workspace.kind !== "solo";
   return [
     [
       { href: "/workspace", label: "Overview", icon: LayoutGrid, show: true },
       { href: "/workspace/chat", label: "AI chat", icon: MessageSquare, show: true },
-      { href: "/workspace/team", label: "Team chat", icon: MessagesSquare, show: true },
+      { href: "/workspace/team", label: "Team chat", icon: MessagesSquare, show: org },
       { href: "/workspace/documents", label: "Documents", icon: FileText, show: true },
       { href: "/workspace/shared", label: "Shared with me", icon: Share2, show: true },
     ],
     [
       { href: "/workspace/notes", label: "Notes", icon: NotebookPen, show: true },
-      { href: "/workspace/announcements", label: "Announcements", icon: Megaphone, show: true },
+      { href: "/workspace/announcements", label: "Announcements", icon: Megaphone, show: org },
       { href: "/workspace/forms", label: "Forms and letters", icon: FilePenLine, show: true },
-      { href: "/workspace/attendance", label: "Attendance", icon: CalendarCheck, show: true },
+      { href: "/workspace/attendance", label: "Attendance", icon: CalendarCheck, show: org },
     ],
     [
       { href: "/workspace/account", label: "Account", icon: UserRound, show: true },
       { href: "/workspace/activity", label: "My activity", icon: History, show: true },
-      { href: "/workspace/members", label: "Members", icon: UserPlus, show: !!(caps?.manage_members || caps?.invite_members) },
-      { href: "/workspace/people", label: "People and roles", icon: Users, show: !!(caps?.manage_members || caps?.manage_roles || caps?.manage_departments) },
+      { href: "/workspace/members", label: "Members", icon: UserPlus, show: org && !!(caps?.manage_members || caps?.invite_members) },
+      { href: "/workspace/people", label: "People and roles", icon: Users, show: org && !!(caps?.manage_members || caps?.manage_roles || caps?.manage_departments) },
       { href: "/workspace/ai-settings", label: "AI settings", icon: Sparkles, show: !!caps?.manage_ai },
       { href: "/workspace/usage", label: "Usage", icon: ChartNoAxesColumn, show: !!caps?.view_usage },
       { href: "/workspace/audit", label: "Activity", icon: ShieldCheck, show: !!caps?.view_audit },
@@ -123,7 +125,6 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 
 function Account() {
   const { boot } = useWorkspace();
-  const { go } = useTransitionRouter();
   const user = boot?.user;
   return (
     <div className="flex items-center gap-3 rounded-[12px] p-2">
@@ -137,7 +138,8 @@ function Account() {
         aria-label="Sign out"
         title="Sign out"
         onClick={() => {
-          void logout().finally(() => go("/login", { replace: true }));
+          // A full page load, so no transition or session state from the workspace is carried to the sign-in page
+          void logout().finally(() => window.location.replace("/login"));
         }}
         className="grid size-9 place-items-center rounded-[10px] text-ink-2 transition-colors hover:bg-hover hover:text-ink"
       >

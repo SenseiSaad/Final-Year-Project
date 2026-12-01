@@ -42,18 +42,10 @@ export default function PrivacyPage() {
       <h2 id="website">What this website collects</h2>
       <p>
         This website is hosted by Vercel. Vercel receives and logs requests made to the site, including IP addresses,
-        as part of running it. The early-access form is handled by the DocuTrust Django server, which in this demo runs
-        on the same machine as the workspace.
+        as part of running it. The workspace itself is run by the DocuTrust Django server, which stores account and
+        workspace data in a managed Postgres database.
       </p>
-      <h3>When you request early access</h3>
-      <p>
-        The request form asks for your full name, work email, organisation, team size, the plan you are interested in
-        and an optional note. We store these details in the DocuTrust database on the Django application server that
-        runs the request form. In this demo that server is the same machine that runs the workspace; if it moves to a
-        hosted provider, we will name the host and region here before public use. We do not send the details to any
-        mailing, analytics or advertising service.
-      </p>
-      <h3>Cookies and browser storage</h3>
+<h3>Cookies and browser storage</h3>
       <ul>
         <li>
           <strong>theme</strong>: your light or dark choice, kept in your browser&apos;s local storage. It is never sent
@@ -82,8 +74,7 @@ export default function PrivacyPage() {
 
       <h2 id="use">How we use your information</h2>
       <ul>
-        <li>To reply to your early-access request and arrange a pilot.</li>
-        <li>To understand which kinds of teams need DocuTrust, using the team size and plan fields.</li>
+        <li>To create your account and run your workspace.</li>
         <li>To run the website and keep it secure, including through Vercel and the application server.</li>
       </ul>
       <p>
@@ -93,13 +84,13 @@ export default function PrivacyPage() {
 
       <h2 id="keep">How long we keep it</h2>
       <p>
-        We keep an early-access request for up to 12 months after our last contact with you, then delete it. Server
-        logs are kept for up to 30 days. You can ask us to delete your request sooner at any time.
+        We keep your account and workspace data until you ask us to delete it. Server
+        logs are kept for up to 30 days. You can ask us to delete your account at any time.
       </p>
 
       <h2 id="security">Security</h2>
       <p>
-        Access to early-access requests and to the admin area is limited to the operator. Traffic between your browser
+        Access to the admin area is limited to the operator. Traffic between your browser
         and this site is encrypted with HTTPS. The admin area requires a sign-in and protects forms with a security
         cookie.
       </p>

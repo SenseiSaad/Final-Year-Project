@@ -5,8 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { LiquidField } from "@/components/field/LiquidField";
 import { useLanguage } from "@/lib/i18n";
 import { TransitionLink } from "@/components/motion/TransitionLink";
-import { Button, buttonStyles } from "@/components/ui/Button";
-import { openEarlyAccess } from "@/lib/early-access";
+import { buttonStyles } from "@/components/ui/Button";
 
 export function Closing() {
   const { t } = useLanguage();
@@ -28,12 +27,12 @@ export function Closing() {
         </p>
         <div data-reveal className="mt-10 flex flex-wrap items-center justify-center gap-3">
           <TransitionLink href="/login" className={buttonStyles({ size: "lg" })}>
-            {t("Open workspace")}
+            {t("Sign in")}
             <ArrowRight className="size-4" strokeWidth={1.5} />
           </TransitionLink>
-          <Button variant="secondary" size="lg" onClick={openEarlyAccess}>
-            {t("Request early access")}
-          </Button>
+          <TransitionLink href="/signup" className={buttonStyles({ variant: "secondary", size: "lg" })}>
+            {t("Create account")}
+          </TransitionLink>
         </div>
       </div>
     </section>

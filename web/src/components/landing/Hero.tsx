@@ -11,7 +11,7 @@ import { useLanguage } from "@/lib/i18n";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonStyles } from "@/components/ui/Button";
 
-import { AskPreview } from "./AskPreview";
+import { HeroChat } from "./HeroChat";
 import { RotatingWord } from "./RotatingWord";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
@@ -83,8 +83,7 @@ export function Hero() {
         </div>
 
         <div data-hero data-hero-window className="min-w-0">
-          <AskPreview />
-          <p className="mt-3 text-center text-[12px] text-ink-3 xl:text-left">{t("Sample documents. Press a file name to see what was taken from it.")}</p>
+          <HeroChat />
         </div>
       </div>
     </section>

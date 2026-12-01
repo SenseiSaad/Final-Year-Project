@@ -10,9 +10,10 @@ const TOKEN = /(?<![\w@.])(@[\w.-]+?)(?=[.,;:!?]*(?:\s|$))/g;
 
 export type MentionOption = { handle: string; label: string; role: RoleRef | null; hint?: string; assistant?: boolean };
 
-export function mentionOptions(people: Member[], assistantOn: boolean, restrictTo: number[] | null): MentionOption[] {
+export function mentionOptions(people: Member[], assistantOn: boolean, restrictTo: number[] | null, selfId: number): MentionOption[] {
+  // Nobody needs to mention themselves
   const list: MentionOption[] = people
-    .filter((p) => !restrictTo || restrictTo.includes(p.id))
+    .filter((p) => p.id !== selfId && (!restrictTo || restrictTo.includes(p.id)))
     .map((p) => ({ handle: p.username, label: p.display_name, role: { code: p.role.code, name: p.role.name } }));
   return assistantOn ? [{ handle: "ai", label: "DocuTrust AI", role: { code: "assistant", name: "AI" }, hint: "Ask, summarise or take notes", assistant: true }, ...list] : list;
 }

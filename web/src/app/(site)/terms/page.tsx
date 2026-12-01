@@ -6,7 +6,7 @@ import { legal } from "@/lib/facts";
 
 export const metadata: Metadata = {
   title: "Terms of service",
-  description: "The terms for using the DocuTrust AI website and early-access software.",
+  description: "The terms for using the DocuTrust AI website and workspace software.",
 };
 
 const sections = [
@@ -33,7 +33,7 @@ export default function TermsPage() {
       title="Terms of service"
       effective={legal.effectiveDate}
       sections={sections}
-      intro="These terms apply when you use the DocuTrust AI website or the DocuTrust workspace software. Please read them before you request early access or install the software."
+      intro="These terms apply when you use the DocuTrust AI website or the DocuTrust workspace software. Please read them before you create an account or install the software."
     >
       <h2 id="agreement">1. Agreement</h2>
       <p>
@@ -51,7 +51,7 @@ export default function TermsPage() {
 
       <h2 id="early">3. Early access</h2>
       <p>
-        DocuTrust is pre-release software in active development. During early access it is free of charge. Features
+        DocuTrust is pre-release software in active development. During the beta it is free of charge. Features
         may change, be added or be removed, and early access may end. We will give reasonable notice before early
         access ends or before any paid plan could apply to you. Nothing becomes payable without your separate
         agreement.

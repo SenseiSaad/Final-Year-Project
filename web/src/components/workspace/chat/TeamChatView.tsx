@@ -252,7 +252,7 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
   }
 
   const days = useMemo(() => groupMessages(messages, userId), [messages, userId]);
-  const mentions = useMemo(() => mentionOptions(people, room.meeting_assistant, room.scope === "members" ? room.member_ids : null), [people, room]);
+  const mentions = useMemo(() => mentionOptions(people, room.meeting_assistant, room.scope === "members" ? room.member_ids : null, userId), [people, room, userId]);
 
   async function edit(id: number, content: string) {
     try {

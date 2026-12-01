@@ -87,9 +87,12 @@ class Command(BaseCommand):
         self.report(run)
 
     # ------------------------------------------------------------ setup helpers
-    def signup(self, run, email, name, workspace):
+    def signup(self, run, email, name, workspace, kind="organization"):
         c = Client()
-        status, data = run.call(c, "post", "auth/signup/", {"email": TAG + email, "password": PW, "display_name": name, "workspace_name": TAG + workspace})
+        payload = {"email": TAG + email, "password": PW, "display_name": name, "workspace_name": TAG + workspace}
+        if kind == "organization":
+            payload.update(account_type="organization", designation="Founder")
+        status, data = run.call(c, "post", "auth/signup/", payload)
         return c, status
 
     def invite_join(self, run, owner, email, role, department=None, name="Invited"):
@@ -136,8 +139,11 @@ class Command(BaseCommand):
         owner, s = self.signup(run, "owner_a@example.com", "Owner A", "A")
         ck("sign-up creates a workspace and signs the owner in", s == 201 and run.call(owner, "get", "auth/me/")[1]["user"]["role"]["code"] == "owner")
         ck("second sign-up with the same email is refused", self.signup(run, "owner_a@example.com", "Dup", "A2")[1] == 409)
-        _, solo = run.call(owner, "get", "auth/me/")
+        solo_client, _s = self.signup(run, "solo_a@example.com", "Solo A", "SoloA", kind="solo")
+        _, solo = run.call(solo_client, "get", "auth/me/")
         ck("a solo sign-up is a solo workspace", solo["workspace"]["kind"] == "solo")
+        ck("a solo account cannot open team rooms or announcements", all(run.call(solo_client, "get", p)[0] == 404 for p in ("rooms/", "announcements/", "attendance/", "invites/")))
+        ck("an organization account can", all(run.call(owner, "get", p)[0] == 200 for p in ("rooms/", "announcements/")))
         org = {"email": TAG + "org_a@example.com", "password": PW, "display_name": "Org A", "account_type": "organization",
                "workspace_name": TAG + "OrgCo", "designation": "Head of Operations", "website": "orgco.example.com", "expected_size": "25"}
         oc = Client()
@@ -523,7 +529,7 @@ class Command(BaseCommand):
         # Workspace details and deletion (on a throwaway workspace)
         _c, _s = self.signup(run, "owner_del@example.com", "Owner Del", "Del")
         s, d = run.call(_c, "get", "settings/")
-        ck("the owner reads the workspace details", s == 200 and d["can_manage"] is True and d["kind"] == "solo")
+        ck("the owner reads the workspace details", s == 200 and d["can_manage"] is True and d["kind"] == "organization")
         s, d = run.call(_c, "patch", "settings/", {"website": "del.example.com", "expected_size": "12"})
         ck("the owner edits website and size", s == 200 and d["website"] == "https://del.example.com" and d["expected_size"] == 12)
         ck("a bad website is refused when editing", run.call(_c, "patch", "settings/", {"website": "not a site"})[0] == 400)

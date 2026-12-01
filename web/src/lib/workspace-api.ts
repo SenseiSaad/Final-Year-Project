@@ -268,7 +268,7 @@ export type Bootstrap = {
   permission_catalog: { key: string; label: string; description: string }[];
   models: ModelCatalog;
   limits: { max_upload_bytes: number; extensions: string[] };
-  workspace: { id: number; name: string; code: string | null };
+  workspace: { id: number; name: string; code: string | null; kind: "solo" | "organization" };
 };
 export type DocumentItem = {
   id: number;

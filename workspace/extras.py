@@ -92,7 +92,7 @@ def register(api, ApiError, body, text_field, fetch):
             "note": record.note,
         }
 
-    @api("GET")
+    @api("GET", org=True)
     def attendance(request, actor):
         today = timezone.localdate()
         try:
@@ -133,7 +133,7 @@ def register(api, ApiError, body, text_field, fetch):
             "can_evaluate": actor.can("users.manage"),
         }
 
-    @api("POST")
+    @api("POST", org=True)
     def attendance_check(request, actor, action):
         if action not in ("in", "out"):
             raise ApiError("Unknown attendance action.", 404)
@@ -217,7 +217,7 @@ def register(api, ApiError, body, text_field, fetch):
         response["Content-Disposition"] = f'attachment; filename="docutrust-{persona.username}-export.json"'
         return response
 
-    @api("POST", perm="users.manage")
+    @api("POST", perm="users.manage", org=True)
     def attendance_evaluate(request, actor):
         """Run the monthly check: three or more absences add a strike, three strikes freeze the account."""
         payload = body(request) if request.body else {}
@@ -229,7 +229,7 @@ def register(api, ApiError, body, text_field, fetch):
         results = strikes.evaluate_month(actor, str(month))
         return {"month": month, "results": results}
 
-    @api("GET", perm="users.manage")
+    @api("GET", perm="users.manage", org=True)
     def attendance_qr(request, actor):
         """A QR code for the workplace wall. Opening it signed in checks the person in."""
         import qrcode

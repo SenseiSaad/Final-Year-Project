@@ -65,10 +65,12 @@ export function HomeView() {
   const date = useSyncExternalStore(subscribe, today, () => "");
   const caps = boot?.capabilities;
   const canAudit = !!caps?.view_audit;
+  // A personal account has no team: no rooms, announcements or people to count
+  const solo = boot?.workspace.kind === "solo";
 
   const docs = useResource(useCallback((signal: AbortSignal) => request<{ documents: DocumentItem[] }>("/documents/", { signal }).then((d) => d.documents), [request]));
-  const rooms = useResource(useCallback((signal: AbortSignal) => request<{ rooms: unknown[] }>("/rooms/", { signal }).then((d) => d.rooms), [request]));
-  const notices = useResource(useCallback((signal: AbortSignal) => request<{ announcements: Announcement[] }>("/announcements/", { signal }).then((d) => d.announcements), [request]));
+  const rooms = useResource(useCallback((signal: AbortSignal) => solo ? Promise.resolve([] as unknown[]) : request<{ rooms: unknown[] }>("/rooms/", { signal }).then((d) => d.rooms), [request, solo]));
+  const notices = useResource(useCallback((signal: AbortSignal) => solo ? Promise.resolve([] as Announcement[]) : request<{ announcements: Announcement[] }>("/announcements/", { signal }).then((d) => d.announcements), [request, solo]));
   const notes = useResource(useCallback((signal: AbortSignal) => request<{ notes: Note[] }>("/notes/", { signal }).then((d) => d.notes), [request]));
   const audit = useResource(
     useCallback(
@@ -125,7 +127,7 @@ export function HomeView() {
         title="Overview"
         description={`${date}${boot?.user.department ? ` · ${boot.user.department.name}` : ""}`}
         actions={
-          caps?.manage_announcements && (
+          !solo && caps?.manage_announcements && (
             <Button variant="secondary" onClick={() => setComposer(true)}>
               <Megaphone className="size-4" strokeWidth={1.5} />
               New announcement
@@ -135,19 +137,21 @@ export function HomeView() {
       />
 
       <div ref={root}>
-        <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Stat label="Documents" value={docs.data ? docs.data.length : null} note={docs.data ? `Across ${departments} ${departments === 1 ? "department" : "departments"}` : "Loading"} />
-          <Stat label="People" value={people} note={boot ? `${boot.roles.length} roles` : "Loading"} />
-          <Stat label="Team rooms" value={rooms.data ? rooms.data.length : null} note="Everyone, department or members" />
+        <div className={cn("mt-8 grid grid-cols-2 gap-4", solo ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
+          <Stat label="Documents" value={docs.data ? docs.data.length : null} note={docs.data ? (solo ? "Only you can open them" : `Across ${departments} ${departments === 1 ? "department" : "departments"}`) : "Loading"} />
+          {!solo && <Stat label="People" value={people} note={boot ? `${boot.roles.length} roles` : "Loading"} />}
+          {!solo && <Stat label="Team rooms" value={rooms.data ? rooms.data.length : null} note="Everyone, department or members" />}
+          {solo && <Stat label="Notes" value={notes.data ? notes.data.length : null} note="Private to you" />}
           {canAudit ? (
             <Stat label="Audit entries" value={audit.data ? audit.data.total : null} note="Hash-chained, verified on request" />
           ) : (
-            <Stat label="Notes" value={notes.data ? notes.data.length : null} note="Private to you" />
+            !solo && <Stat label="Notes" value={notes.data ? notes.data.length : null} note="Private to you" />
           )}
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           <div className="grid grid-cols-1 content-start gap-6">
+            {!solo && (
             <Card data-rise>
               <CardHead title="Announcements" href="/workspace/announcements" />
               <div className="px-5 pb-3 pt-2 sm:px-6">
@@ -173,6 +177,7 @@ export function HomeView() {
                 </ul>
               </div>
             </Card>
+            )}
 
             <Card data-rise>
               <CardHead title="Recent documents" href="/workspace/documents" action="Open library" />

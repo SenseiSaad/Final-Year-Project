@@ -36,6 +36,7 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const caps = boot?.capabilities;
+  const solo = boot?.workspace.kind === "solo";
 
   const openSearch = useCallback(() => setOpen(true), []);
 
@@ -57,7 +58,7 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
     Promise.allSettled([
       request<{ documents: DocumentItem[] }>("/documents/"),
       request<{ notes: Note[] }>("/notes/"),
-      request<{ announcements: Announcement[] }>("/announcements/"),
+      solo ? Promise.resolve({ announcements: [] as Announcement[] }) : request<{ announcements: Announcement[] }>("/announcements/"),
     ]).then(([docs, notes, notices]) => {
       if (!live) return;
       setLoaded({
@@ -69,7 +70,7 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [open, request]);
+  }, [open, request, solo]);
 
   const onQueryChange = useCallback(
     (query: string) => {
@@ -97,15 +98,19 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
     const list: PaletteItem[] = [
       page("home", "Overview", "/workspace", LayoutGrid, "home dashboard"),
       page("chat", "AI chat", "/workspace/chat", MessageSquare, "ask question assistant"),
-      page("team", "Team chat", "/workspace/team", MessagesSquare, "rooms messages"),
       page("documents", "Documents", "/workspace/documents", FileText, "files upload library"),
       page("notes", "Notes", "/workspace/notes", NotebookPen, "scratch"),
-      page("announcements", "Announcements", "/workspace/announcements", Megaphone, "notices news"),
       page("forms", "Forms and letters", "/workspace/forms", FilePenLine, "application leave email letter draft template"),
-      page("attendance", "Attendance", "/workspace/attendance", CalendarCheck, "check in out present"),
       page("account", "Account", "/workspace/account", UserRound, "profile export data"),
     ];
-    if (caps?.manage_members || caps?.manage_roles || caps?.manage_departments) list.push(page("people", "People and roles", "/workspace/people", Users, "members departments permissions"));
+    if (!solo) {
+      list.splice(2, 0, page("team", "Team chat", "/workspace/team", MessagesSquare, "rooms messages"));
+      list.push(
+        page("announcements", "Announcements", "/workspace/announcements", Megaphone, "notices news"),
+        page("attendance", "Attendance", "/workspace/attendance", CalendarCheck, "check in out present"),
+      );
+    }
+    if (!solo && (caps?.manage_members || caps?.manage_roles || caps?.manage_departments)) list.push(page("people", "People and roles", "/workspace/people", Users, "members departments permissions"));
     if (caps?.view_audit) list.push(page("audit", "Activity", "/workspace/audit", ShieldCheck, "audit log member activity ledger hash chain verify"));
 
     list.push(
@@ -147,7 +152,7 @@ export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
       { id: "act-out", label: "Sign out", hint: "Action", icon: LogOut, keywords: "log out leave", perform: () => { void logout().finally(() => go("/login", { replace: true })); } },
     );
     return list;
-  }, [caps, dark, go, hits, loaded, next, toggle]);
+  }, [caps, dark, go, hits, loaded, next, solo, toggle]);
 
   const value = useMemo(() => ({ openSearch }), [openSearch]);
 

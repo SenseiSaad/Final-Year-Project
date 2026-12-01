@@ -262,7 +262,7 @@ def reset(request, actor):
 
 # ------------------------------------------------------------------ invites
 
-@api("GET", "POST")
+@api("GET", "POST", org=True)
 def invites(request, actor):
     if not (actor.can("users.invite") or actor.can("users.invite_scoped")):
         raise ApiError("You are not allowed to invite people.", 403)
@@ -300,7 +300,7 @@ def invites(request, actor):
     return {"invite": invite_json(invite), "invite_url": url}, 201
 
 
-@api("POST")
+@api("POST", org=True)
 def invite_revoke(request, actor, invite_id):
     invite = fetch(Invite, invite_id, "Invite", Invite.objects.filter(workspace_id=actor.workspace_id).select_related("role", "department", "created_by"))
     if not (actor.can("users.invite") or (actor.can("users.invite_scoped") and invite.created_by_id == actor.persona.pk)):
@@ -389,7 +389,7 @@ def set_status(actor, member_id, status, reason=""):
     return member
 
 
-@api("POST")
+@api("POST", org=True)
 def member_deactivate(request, actor, member_id):
     """Pause someone's access. An optional reason (up to 200 characters) is written to the audit log."""
     payload = body(request) if request.body and request.content_type == "application/json" else {}
@@ -399,7 +399,7 @@ def member_deactivate(request, actor, member_id):
     return {"ok": True, "status": set_status(actor, member_id, Membership.Status.DEACTIVATED, reason.strip()).status}
 
 
-@api("POST")
+@api("POST", org=True)
 def member_reactivate(request, actor, member_id):
     return {"ok": True, "status": set_status(actor, member_id, Membership.Status.ACTIVE).status}
 

@@ -8,9 +8,8 @@ import { LanguageToggle } from "@/components/site/LanguageToggle";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { useSiteSearch } from "@/components/search/SiteSearch";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { Button, buttonStyles } from "@/components/ui/Button";
+import { buttonStyles } from "@/components/ui/Button";
 import { useLanguage } from "@/lib/i18n";
-import { openEarlyAccess } from "@/lib/early-access";
 import { cn } from "@/lib/cn";
 
 import { Logo } from "./Logo";
@@ -115,9 +114,9 @@ export function Nav() {
             <TransitionLink href="/login" className="hidden h-10 items-center whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:bg-hover hover:text-ink md:inline-flex">
               {t("Sign in")}
             </TransitionLink>
-            <Button className="whitespace-nowrap max-lg:hidden" onClick={openEarlyAccess}>
-              {t("Request early access")}
-            </Button>
+            <TransitionLink href="/signup" className={buttonStyles({ className: "whitespace-nowrap max-lg:hidden" })}>
+              {t("Create account")}
+            </TransitionLink>
             <button
               type="button"
               aria-expanded={menu}
@@ -144,15 +143,9 @@ export function Nav() {
               <TransitionLink href="/login" onClick={() => setMenu(false)} className={buttonStyles({ variant: "secondary", size: "lg" })}>
                 {t("Sign in")}
               </TransitionLink>
-              <Button
-                size="lg"
-                onClick={() => {
-                  setMenu(false);
-                  openEarlyAccess();
-                }}
-              >
-                {t("Request access")}
-              </Button>
+              <TransitionLink href="/signup" onClick={() => setMenu(false)} className={buttonStyles({ size: "lg" })}>
+                {t("Create account")}
+              </TransitionLink>
             </div>
           </div>
         </nav>

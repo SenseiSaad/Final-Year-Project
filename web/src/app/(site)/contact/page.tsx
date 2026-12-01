@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { Fact, LegalPage } from "@/components/legal/LegalPage";
-import { OpenEarlyAccess } from "@/components/site/OpenEarlyAccess";
+import { CreateAccountLink } from "@/components/site/CreateAccountLink";
 import { legal } from "@/lib/facts";
 
 export const metadata: Metadata = {
@@ -29,9 +29,9 @@ export default function ContactPage() {
       <h2 id="email">Email</h2>
       <p>{email ? <a href={`mailto:${email}`}>{email}</a> : <Fact value="" label="Contact email" />}</p>
       <p>Tell us who you are, what your team does and what you need. If it is a problem, say what you did and what you expected.</p>
-      <h2 id="access">Early access</h2>
-      <p>To ask for a workspace, use the early-access form. It takes a minute.</p>
-      <p><OpenEarlyAccess /></p>
+      <h2 id="access">Accounts</h2>
+      <p>Anyone can create a workspace, for just themselves or for an organization. It takes a minute.</p>
+      <p><CreateAccountLink /></p>
       <h2 id="security">Security reports</h2>
       <p>If you think you have found a security problem, email us with the details and do not post it publicly. Please do not test against other people&apos;s workspaces or data. We will acknowledge your report and tell you what we find.</p>
       <h2 id="reply">When to expect a reply</h2>

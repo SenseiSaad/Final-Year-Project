@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { LegalPage } from "@/components/legal/LegalPage";
-import { OpenEarlyAccess } from "@/components/site/OpenEarlyAccess";
+import { CreateAccountLink } from "@/components/site/CreateAccountLink";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -22,11 +22,11 @@ export default function PricingPage() {
       effective="30 November 2026"
       dateLabel="Updated"
       sections={sections}
-      intro="DocuTrust AI is free while it is in early access. There are no paid plans yet and we do not take payment details."
+      intro="DocuTrust AI is free while it is in beta. There are no paid plans yet and we do not take payment details."
     >
-      <h2 id="now">Free during early access</h2>
-      <p>Every workspace gets the full product at no cost. Early access is open to a small group of teams so that we can fix problems before we charge for anything.</p>
-      <p><OpenEarlyAccess /></p>
+      <h2 id="now">Free during the beta</h2>
+      <p>Every workspace gets the full product at no cost. We are still fixing problems before we charge for anything.</p>
+      <p><CreateAccountLink /></p>
       <h2 id="included">What is included</h2>
       <ul>
         <li>Cited answers from your own documents, in English or Roman Urdu</li>
