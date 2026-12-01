@@ -72,9 +72,6 @@ export async function apiRequest<T>(path: string, options: RequestOptions): Prom
 }
 
 async function send<T>(path: string, { method = "GET", json, signal }: RequestOptions): Promise<T> {
-  if (!API_BASE) {
-    throw new ApiError("The workspace backend is not configured for this deployment (NEXT_PUBLIC_WORKSPACE_API_URL).", 0);
-  }
   let response: Response;
   try {
     response = await fetch(`${API_BASE}/api/workspace${path}`, {
@@ -104,7 +101,6 @@ export type StreamEvent =
 
 /* Asks a question and reports the answer as it is written. Resolves when the stream ends; throws ApiError when it could not start. */
 export async function streamChat(threadId: number, json: unknown, onEvent: (event: StreamEvent) => void, signal?: AbortSignal): Promise<void> {
-  if (!API_BASE) throw new ApiError("The workspace backend is not configured for this deployment (NEXT_PUBLIC_WORKSPACE_API_URL).", 0);
   const open = () =>
     fetch(`${API_BASE}/api/workspace/chats/${threadId}/messages/stream/`, {
       method: "POST",
@@ -149,10 +145,6 @@ export function uploadRequest<T>(
   onUploaded: () => void,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    if (!API_BASE) {
-      reject(new ApiError("The workspace backend is not configured for this deployment.", 0));
-      return;
-    }
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}/api/workspace${path}`);
     xhr.withCredentials = true;
@@ -178,7 +170,6 @@ export function uploadRequest<T>(
 
 /* Sends a form (a file and a note) and returns the JSON answer; used where upload progress is not needed */
 export async function postForm<T>(path: string, form: FormData): Promise<T> {
-  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
   const send = () => fetch(`${API_BASE}/api/workspace${path}`, { method: "POST", credentials: "include", headers: GUARD, body: form });
   let response = await send();
   if (response.status === 401 && (await refreshSession())) response = await send();
@@ -188,7 +179,6 @@ export async function postForm<T>(path: string, form: FormData): Promise<T> {
 
 /* Saves the audit rows matching `query` (type, from, to, q) as a CSV file */
 export async function downloadAuditCsv(query: string) {
-  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
   const url = `${API_BASE}/api/workspace/audit/export/${query ? `?${query}` : ""}`;
   let response = await fetch(url, { credentials: "include", headers: GUARD });
   if (response.status === 401 && (await refreshSession())) response = await fetch(url, { credentials: "include", headers: GUARD });
@@ -203,7 +193,6 @@ export async function downloadAuditCsv(query: string) {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function downloadDocument(id: number, filename: string, _persona?: string) {
-  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
   const response = await fetch(`${API_BASE}/api/workspace/documents/${id}/file/`, { credentials: "include", headers: GUARD });
   if (!response.ok) throw await readError(response);
   const url = URL.createObjectURL(await response.blob());
@@ -449,7 +438,6 @@ export type Account = {
 
 /** Fetches a file from the workspace API and saves it in the browser */
 export async function downloadFromApi(path: string, filename: string, persona: string, json?: unknown) {
-  if (!API_BASE) throw new ApiError("The workspace backend is not configured.", 0);
   const response = await fetch(`${API_BASE}/api/workspace${path}`, {
     method: json === undefined ? "GET" : "POST",
     credentials: "include",
