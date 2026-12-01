@@ -52,7 +52,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${display.variable}`}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+        {/* Some browser extensions rewrite inline scripts before React loads; that is not a real mismatch. */}
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body className="min-h-dvh">
         <ThemeProvider attribute="data-theme" defaultTheme="dark" disableTransitionOnChange>
