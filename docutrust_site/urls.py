@@ -61,6 +61,7 @@ urlpatterns = [
     path("api/workspace/rooms/", w.team_rooms, name="workspace_rooms"),
     path("api/workspace/rooms/<int:room_id>/", w.team_room_detail, name="workspace_room_detail"),
     path("api/workspace/rooms/<int:room_id>/messages/", w.team_messages, name="workspace_room_messages"),
+    path("api/workspace/rooms/<int:room_id>/typing/", w.team_typing, name="workspace_room_typing"),
     path("api/workspace/rooms/<int:room_id>/messages/<int:message_id>/", w.team_message_edit, name="workspace_room_message_edit"),
     path("api/workspace/departments/", w.departments, name="workspace_departments"),
     path("api/workspace/departments/<int:department_id>/", w.department_detail, name="workspace_department_detail"),

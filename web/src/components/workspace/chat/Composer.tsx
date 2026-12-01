@@ -25,6 +25,7 @@ export function Composer({
   maxLength = 4000,
   onSend,
   mentions,
+  onTyping,
   className,
 }: {
   id: string;
@@ -37,6 +38,8 @@ export function Composer({
   onSend: (text: string) => boolean | void | Promise<boolean | void>;
   /** People (and the assistant) that typing @ offers */
   mentions?: MentionOption[];
+  /** Called as the person types, so others can be told */
+  onTyping?: () => void;
   className?: string;
 }) {
   const [value, setValue] = useState("");
@@ -144,6 +147,7 @@ export function Composer({
             setActive(0);
             setDismissed(false);
             resize(event.target);
+            if (event.target.value.trim()) onTyping?.();
           }}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={(event) => {

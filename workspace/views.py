@@ -29,6 +29,7 @@ from .models import (
     AIThread,
     Announcement,
     AuditEvent,
+    RoomTyping,
     DocumentShare,
     Membership,
     Department,
@@ -1040,7 +1041,12 @@ def team_messages(request, actor, room_id):
             raise ApiError("after must be a number.") from None
         base = room.messages.select_related("sender__role")
         rows = base.filter(pk__gt=after).order_by("-id")[:200]
-        result = {"room": room_json(room, actor), "messages": [room_message_json(m, actor) for m in reversed(list(rows))], "server_time": timezone.now().isoformat()}
+        recent = timezone.now() - timedelta(seconds=6)
+        typing = RoomTyping.objects.filter(room=room, updated_at__gte=recent).exclude(member=actor.persona).select_related("member")
+        result = {
+            "room": room_json(room, actor), "messages": [room_message_json(m, actor) for m in reversed(list(rows))],
+            "server_time": timezone.now().isoformat(), "typing": [t.member.display_name for t in typing],
+        }
         if request.GET.get("edited_since"):
             try:
                 since = datetime.datetime.fromisoformat(request.GET["edited_since"])
@@ -1063,6 +1069,16 @@ def team_messages(request, actor, room_id):
         logging.getLogger(__name__).exception("meeting assistant failed in room %s", room.pk)
     message = TeamMessage.objects.select_related("sender__role").get(pk=message.pk)
     return {"message": room_message_json(message, actor)}, 201
+
+
+@api("POST", org=True)
+def team_typing(request, actor, room_id):
+    """The browser calls this every few seconds while someone types, so others can see who is writing."""
+    room = visible_room(actor, room_id)
+    if not actor.can("rooms.post"):
+        raise ApiError("Your role cannot post in rooms.", 403)
+    RoomTyping.objects.update_or_create(room=room, member=actor.persona, defaults={"updated_at": timezone.now()})
+    return {"ok": True}
 
 
 @api("PATCH", org=True)

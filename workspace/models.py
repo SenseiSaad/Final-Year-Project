@@ -316,6 +316,17 @@ class TeamMessage(models.Model):
         ordering = ["created_at", "id"]
 
 
+class RoomTyping(models.Model):
+    """Who is typing in a room right now: one row per person and room, refreshed while they type."""
+
+    room = models.ForeignKey(TeamRoom, on_delete=models.CASCADE, related_name="typing")
+    member = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="typing")
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["room", "member"], name="one_typing_row_per_person")]
+
+
 GENESIS_HASH = "0" * 64
 
 

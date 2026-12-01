@@ -158,6 +158,8 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [unseen, setUnseen] = useState(0);
+  const [typing, setTyping] = useState<string[]>([]);
+  const lastTyping = useRef(0);
   const lastId = useRef(0);
   const editedSince = useRef(new Date().toISOString());
   const seen = useRef(new Set<number>());
@@ -179,7 +181,7 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
 
   const poll = useCallback(async () => {
     try {
-      const result = await request<{ messages: RoomMessage[]; edited?: RoomMessage[]; server_time?: string }>(
+      const result = await request<{ messages: RoomMessage[]; edited?: RoomMessage[]; server_time?: string; typing?: string[] }>(
         `/rooms/${room.id}/messages/?after=${lastId.current}&edited_since=${encodeURIComponent(editedSince.current)}`,
       );
       if (result.edited?.length) {
@@ -187,6 +189,7 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
         setMessages((previous) => previous.map((m) => changed.get(m.id) ?? m));
       }
       if (result.server_time) editedSince.current = result.server_time;
+      setTyping(result.typing ?? []);
       if (result.messages.length) {
         lastId.current = Math.max(lastId.current, result.messages[result.messages.length - 1].id);
         append(result.messages, false);
@@ -199,6 +202,14 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
       setLoaded(true);
     }
   }, [request, room.id, append]);
+
+  // Tell the room someone is typing, at most every 3 seconds
+  const announceTyping = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTyping.current < 3000) return;
+    lastTyping.current = now;
+    void request(`/rooms/${room.id}/typing/`, { method: "POST", json: {} }).catch(() => undefined);
+  }, [request, room.id]);
 
   useEffect(() => {
     const first = window.setTimeout(() => void poll(), 0);
@@ -314,7 +325,10 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
       <div className="shrink-0 border-t border-line">
         <div className="mx-auto grid w-full max-w-[46rem] gap-3 px-5 pb-4 pt-3 sm:px-8">
           {error && <ErrorNote message={error} />}
-          <Composer id="room-message" label={`Message ${room.name}`} placeholder={room.meeting_assistant ? `Message ${room.name}, or type @ai for help` : `Message ${room.name}`} mentions={mentions} sendLabel="Send message" busyLabel="Sending message" busy={sending} onSend={send} />
+          <p className="h-5 truncate text-[13px] leading-5 text-ink-3" aria-live="polite">
+            {typing.length > 0 && (typing.length === 1 ? `${typing[0]} is typing…` : typing.length === 2 ? `${typing[0]} and ${typing[1]} are typing…` : `${typing[0]} and ${typing.length - 1} others are typing…`)}
+          </p>
+          <Composer id="room-message" label={`Message ${room.name}`} placeholder={room.meeting_assistant ? `Message ${room.name}, or type @ai for help` : `Message ${room.name}`} mentions={mentions} onTyping={announceTyping} sendLabel="Send message" busyLabel="Sending message" busy={sending} onSend={send} />
         </div>
       </div>
     </div>

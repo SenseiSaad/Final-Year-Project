@@ -36,3 +36,20 @@ def test_organization_account_keeps_team_features():
     for url in TEAM_URLS:
         assert client.get(url, **HEADERS).status_code == 200, url
     assert client.get("/api/workspace/bootstrap/", **HEADERS).json()["workspace"]["kind"] == "organization"
+
+
+@pytest.mark.django_db
+def test_typing_shows_to_others_not_to_yourself():
+    owner = sign_up("organization", "typing-owner@example.com")
+    made = owner.post("/api/workspace/members/", {"email": "typing-mate@example.com", "role": "member", "display_name": "Mate Typist"}, content_type="application/json", **HEADERS)
+    assert made.status_code == 201, made.content
+    mate = Client()
+    login = mate.post("/api/workspace/auth/login/", {"email": "typing-mate@example.com", "password": made.json()["temp_password"]}, content_type="application/json", **HEADERS)
+    assert login.status_code == 200
+    temp = made.json()["temp_password"]
+    changed = mate.post("/api/workspace/auth/change-password/", {"current": temp, "password": "Typing-Mate-1234"}, content_type="application/json", **HEADERS)
+    assert changed.status_code == 200, changed.content
+    room = owner.get("/api/workspace/rooms/", **HEADERS).json()["rooms"][0]["id"]
+    assert mate.post(f"/api/workspace/rooms/{room}/typing/", {}, content_type="application/json", **HEADERS).status_code == 200
+    assert owner.get(f"/api/workspace/rooms/{room}/messages/", **HEADERS).json()["typing"] == ["Mate Typist"]
+    assert mate.get(f"/api/workspace/rooms/{room}/messages/", **HEADERS).json()["typing"] == []
