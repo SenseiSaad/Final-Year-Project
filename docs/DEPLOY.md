@@ -28,6 +28,14 @@ DATABASE_URL='postgresql://…direct…?sslmode=require' .venv/bin/python manage
 
 Run this again after any release that adds a migration. Vercel never runs it for you.
 
+Free-plan limits that matter:
+
+| Limit | What it means here |
+| --- | --- |
+| 0.5 GB of storage | Database-stored uploads count against it. At the 4 MB upload cap that is roughly 100 documents; move uploads to a bucket (below) when you need more. |
+| Compute suspends when idle | The first request after a quiet period takes a second or two. `connect_timeout` is 15 s, which covers the wake-up. |
+| Connections go through the pooler | Keep the `-pooler` host in `DATABASE_URL`; the direct host is only for migrations. |
+
 ## 2. The API project
 
 New Project → import the repository.
@@ -91,6 +99,22 @@ the streaming endpoint and deletes the workspace. Every line should say `ok`.
 
 - **Uploads are limited to about 4 MB.** A Vercel function accepts at most 4.5 MB per request. For larger files, host the API
   on a normal server (the `Dockerfile` does that) or set `DOCUTRUST_STORAGE=s3` there. Uploaded files are stored in Neon.
+- **Uploads can live in a bucket instead of Neon.** By default Vercel has no disk, so files go into the database (Neon's
+  0.5 GB). To keep the database small, set on the API project:
+
+  | Name | Value |
+  | --- | --- |
+  | `DOCUTRUST_STORAGE` | `s3` |
+  | `DOCUTRUST_S3_BUCKET` | the bucket name |
+  | `DOCUTRUST_S3_ENDPOINT` | for Cloudflare R2: `https://<account-id>.r2.cloudflarestorage.com` |
+  | `DOCUTRUST_S3_REGION` | `auto` for R2, otherwise the bucket's region |
+  | `DOCUTRUST_S3_PREFIX` | optional, defaults to `documents` |
+  | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the bucket's credentials |
+
+  Cloudflare R2's free plan (10 GB) fits a real demo; Backblaze B2 and S3 work the same way. `django-storages` is already in
+  `requirements.txt`, and files are still only served through the API, never by public URL.
+- **Missing `DATABASE_URL` fails at startup.** The function raises a clear error instead of quietly trying to write SQLite to a
+  read-only disk. (For a local `vercel dev` rehearsal without Neon, `DOCUTRUST_ALLOW_SQLITE_ON_VERCEL=1` opts out.)
 - **Gemini for everything (beta).** Ollama cannot run on Vercel, so `DOCUTRUST_AI_MODE` defaults to `cloud` there: Gemini answers
   document questions, drafts forms and letters, and reads team rooms with the AI assistant on (booking agreed meetings and
   answering `@assistant`). Set `DOCUTRUST_GEMINI_API_KEY`, ideally on a paid key. A local model is used only if

@@ -26,3 +26,14 @@ README_THEORY.md
 plan.md
 coding-agent.md
 deck
+
+# Local artifacts and secrets: never part of a deployment (Vercel reads env vars from the dashboard)
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.env
+.env.*
+node_modules
+.next
+*.tsbuildinfo

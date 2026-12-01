@@ -11,6 +11,7 @@ const FIELDS = ["name", "email", "organisation", "team_size", "plan", "note", "w
 const API =
   process.env.DJANGO_API_URL ??
   (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8300" : undefined);
+const ORIGIN_SECRET = process.env.DOCUTRUST_ORIGIN_SECRET ?? "";
 
 /* Sends the early-access form to the Django backend, which validates and stores it */
 export async function requestAccess(_prev: RequestState, formData: FormData): Promise<RequestState> {
@@ -28,7 +29,10 @@ export async function requestAccess(_prev: RequestState, formData: FormData): Pr
   try {
     const response = await fetch(`${API}/api/early-access/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(ORIGIN_SECRET ? { "X-Origin-Verify": ORIGIN_SECRET } : {}),
+      },
       body: JSON.stringify(values),
       cache: "no-store",
       signal: AbortSignal.timeout(8000),

@@ -104,6 +104,14 @@ def database_from_url(url):
 
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+# DOCUTRUST_ALLOW_SQLITE_ON_VERCEL exists only for local rehearsals (`vercel dev` without a database yet).
+if not DATABASE_URL and os.environ.get("VERCEL") and not os.environ.get("DOCUTRUST_ALLOW_SQLITE_ON_VERCEL"):
+    # Vercel's filesystem is read-only apart from /tmp, so without a connection string the first write would fail
+    # with a confusing error. Fail at cold start instead, and say what to set.
+    raise RuntimeError(
+        "DATABASE_URL is not set. On Vercel the API needs a Postgres connection string (the pooled Neon one) "
+        "in the project's environment variables. See docs/DEPLOY.md."
+    )
 if DATABASE_URL:
     DATABASES = {"default": database_from_url(DATABASE_URL)}
 else:
