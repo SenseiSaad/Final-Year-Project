@@ -10,7 +10,18 @@ from datetime import date
 
 from . import providers, router
 
-ORG = "Harbourline Logistics (Pvt.) Ltd."
+PROFILE_KEYS = {"name", "designation", "department", "employee_id", "email", "phone", "address", "org", "date"}
+GROUPS = {
+    "leave_application": "HR", "resignation": "HR", "experience_letter": "HR", "salary_certificate": "HR", "noc_request": "HR",
+    "offer_letter": "HR", "warning_letter": "HR", "relieving_letter": "HR",
+    "expense_claim": "Finance", "payment_reminder": "Finance", "quotation_request": "Finance",
+    "authority_letter": "Legal", "meeting_minutes": "Admin", "office_memo": "Admin", "general_letter": "Admin",
+    "business_email": "Email", "follow_up_email": "Email", "complaint_email": "Email",
+}
+GROUP_ORDER = ["HR", "Finance", "Legal", "Admin", "Email", "Company"]
+PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]{0,30})\}")
+BLANK = "________"
+BLANK_RE = re.compile(r"(?<!_)_{8}(?!_)")
 
 # id, name, kind, what it is for, fields [(key, label, required, hint)], layout
 TEMPLATES = [
@@ -215,6 +226,260 @@ Yours sincerely,
 {designation}, {department}
 Phone: {phone}""",
     },
+    {
+        "id": "offer_letter", "name": "Job offer letter", "kind": "letter",
+        "words": ["offer letter", "job offer", "offer of employment"],
+        "fields": [
+            ("candidate_name", "Candidate name", True, ""),
+            ("job_title", "Job title", True, ""),
+            ("salary", "Monthly salary (PKR)", True, "e.g. 120,000"),
+            ("start_date", "Joining date", True, ""),
+            ("probation", "Probation period", False, "e.g. 3 months"),
+        ],
+        "layout": """Date: {date}
+
+To,
+{candidate_name}
+
+Subject: Offer of employment as {job_title}
+
+Dear {candidate_name},
+
+We are pleased to offer you the position of {job_title} at {org}. Your monthly salary will be PKR {salary} and your joining date will be {start_date}. The probation period is {probation}.
+
+Please sign and return a copy of this letter to confirm your acceptance.
+
+We look forward to welcoming you.
+
+Sincerely,
+{name}
+{designation}
+{org}
+
+Accepted by: ____________     Date: ____________""",
+    },
+    {
+        "id": "warning_letter", "name": "Warning letter", "kind": "letter",
+        "words": ["warning letter", "disciplinary warning"],
+        "fields": [
+            ("employee_name", "Employee name", True, ""),
+            ("incident_date", "Date of the incident", True, ""),
+            ("issue", "What happened", True, "Facts only, one or two sentences"),
+            ("expectation", "What must change", False, "e.g. arrive on time every day"),
+        ],
+        "layout": """Date: {date}
+
+To,
+{employee_name}
+
+Subject: Formal warning
+
+Dear {employee_name},
+
+This letter is a formal warning about an incident on {incident_date}. {issue}
+
+We expect {expectation}. Further incidents may lead to disciplinary action under company policy.
+
+Sincerely,
+{name}
+{designation}
+
+Employee acknowledgement: ____________     Date: ____________""",
+    },
+    {
+        "id": "relieving_letter", "name": "Relieving letter", "kind": "letter",
+        "words": ["relieving letter", "relieving certificate"],
+        "fields": [
+            ("employee_name", "Employee name", True, ""),
+            ("position", "Position held", True, ""),
+            ("joining_date", "Date joined", True, ""),
+            ("last_day", "Last working day", True, ""),
+        ],
+        "layout": """Date: {date}
+
+To Whom It May Concern
+
+Subject: Relieving letter
+
+This is to confirm that {employee_name} worked at {org} as {position} from {joining_date} to {last_day}. {employee_name} has been relieved of all duties with effect from {last_day} after handing over their responsibilities.
+
+We wish them success in the future.
+
+Sincerely,
+{name}
+{designation}
+{org}""",
+    },
+    {
+        "id": "payment_reminder", "name": "Payment reminder", "kind": "letter",
+        "words": ["payment reminder", "invoice reminder", "overdue payment"],
+        "fields": [
+            ("client_name", "Client name", True, ""),
+            ("invoice_no", "Invoice number", True, ""),
+            ("amount", "Amount due (PKR)", True, ""),
+            ("due_date", "Original due date", True, ""),
+        ],
+        "layout": """Date: {date}
+
+To,
+{client_name}
+
+Subject: Reminder for invoice {invoice_no}
+
+Dear {client_name},
+
+Our records show that invoice {invoice_no} for PKR {amount}, due on {due_date}, is still unpaid. Please arrange the payment at your earliest convenience or let us know if there is a problem.
+
+If you have already paid, please ignore this reminder and share the payment details so we can update our records.
+
+Thank you.
+
+Kind regards,
+{name}
+{designation}, {org}
+{phone}""",
+    },
+    {
+        "id": "quotation_request", "name": "Request for quotation", "kind": "letter",
+        "words": ["quotation request", "request for quotation", "rfq", "request a quotation"],
+        "fields": [
+            ("vendor", "Vendor name", True, ""),
+            ("items", "Items or service needed", True, "Quantities and specifications"),
+            ("needed_by", "Needed by", False, ""),
+        ],
+        "layout": """Date: {date}
+
+To,
+{vendor}
+
+Subject: Request for quotation
+
+Dear Sir/Madam,
+
+We would like a quotation for the following: {items}
+
+Please include the unit price, taxes, delivery time and payment terms. We need the items by {needed_by}.
+
+Thank you for your prompt reply.
+
+Sincerely,
+{name}
+{designation}, {org}
+{phone}""",
+    },
+    {
+        "id": "authority_letter", "name": "Authority letter", "kind": "letter",
+        "words": ["authority letter", "authorization letter", "authorisation letter"],
+        "fields": [
+            ("person_name", "Person being authorised", True, ""),
+            ("task", "What they may do", True, "e.g. collect documents on our behalf"),
+            ("valid_until", "Valid until", False, ""),
+        ],
+        "layout": """Date: {date}
+
+To Whom It May Concern
+
+Subject: Authority letter
+
+I, {name}, {designation} at {org}, authorise {person_name} to {task}. This authority is valid until {valid_until}.
+
+Please extend your full cooperation.
+
+Sincerely,
+{name}
+{designation}, {org}
+Phone: {phone}
+
+Signature: ____________""",
+    },
+    {
+        "id": "meeting_minutes", "name": "Meeting minutes", "kind": "form",
+        "words": ["meeting minutes", "minutes of meeting", "minutes of the meeting"],
+        "fields": [
+            ("meeting_title", "Meeting title", True, ""),
+            ("meeting_date", "Date and time", True, ""),
+            ("attendees", "Attendees", True, "Names, separated by commas"),
+            ("decisions", "Decisions", True, "What was agreed"),
+            ("next_steps", "Next steps", False, "Who does what, by when"),
+        ],
+        "layout": """MEETING MINUTES
+{org}
+
+Meeting: {meeting_title}
+Date and time: {meeting_date}
+Attendees: {attendees}
+Recorded by: {name}
+
+Decisions:
+{decisions}
+
+Next steps:
+{next_steps}""",
+    },
+    {
+        "id": "office_memo", "name": "Office memo", "kind": "form",
+        "words": ["memo", "office memo", "circular"],
+        "fields": [
+            ("memo_to", "To", True, "e.g. All staff"),
+            ("memo_subject", "Subject", True, ""),
+            ("message", "Message", True, "The main points"),
+        ],
+        "layout": """MEMO
+{org}
+
+Date: {date}
+To: {memo_to}
+From: {name}, {designation}
+Subject: {memo_subject}
+
+{message}""",
+    },
+    {
+        "id": "follow_up_email", "name": "Follow-up email", "kind": "email",
+        "words": ["follow-up email", "follow up email"],
+        "fields": [
+            ("recipient", "To", True, "Name or role"),
+            ("subject", "Subject", True, ""),
+            ("previous", "What you are following up on", True, "e.g. the proposal sent on 2 December"),
+            ("message", "What you need", True, "A reply, a decision, a document"),
+        ],
+        "layout": """To: {recipient}
+Subject: {subject}
+
+Dear {recipient},
+
+I am following up on {previous}. {message}
+
+Thank you for your time.
+
+Kind regards,
+{name}
+{designation}, {org}
+{phone}""",
+    },
+    {
+        "id": "complaint_email", "name": "Complaint email", "kind": "email",
+        "words": ["complaint email"],
+        "fields": [
+            ("recipient", "To", True, "Name or role"),
+            ("subject", "Subject", True, ""),
+            ("issue", "What went wrong", True, "Facts and dates"),
+            ("expected", "What you expect", True, "A refund, a fix, a reply"),
+        ],
+        "layout": """To: {recipient}
+Subject: {subject}
+
+Dear {recipient},
+
+I am writing to raise a complaint. {issue}
+
+I would appreciate it if you could {expected}. Please reply by return email with the next steps.
+
+Kind regards,
+{name}
+{designation}, {org}
+{phone}""",
+    },
 ]
 
 BY_ID = {t["id"]: t for t in TEMPLATES}
@@ -228,18 +493,61 @@ POLISH_SYSTEM = (
     "Rewrite the text as polite, formal workplace English in one to three sentences. Keep every fact exactly as given "
     "and add none. Reply with the rewritten text only: no quotation marks, no markdown, no greeting, no signature."
 )
-POLISH_KEYS = ("reason", "message", "description")
+POLISH_KEYS = ("reason", "message", "description", "issue")
 EXTRA_KEYS = {"general_letter": [("subject_line", "a short subject"), ("recipient_line", "who it is addressed to"), ("body", "what the letter says")]}
 
 
-def public_templates():
-    return [
-        {
-            "id": t["id"], "name": t["name"], "kind": t["kind"],
-            "fields": [{"key": k, "label": label, "required": req, "hint": hint} for k, label, req, hint in t["fields"]],
-        }
-        for t in TEMPLATES
-    ]
+def _public(t, custom=False):
+    item = {
+        "id": t["id"], "name": t["name"], "kind": t["kind"], "group": t.get("group") or GROUPS.get(t["id"], "Admin"),
+        "fields": [{"key": k, "label": label, "required": req, "hint": hint} for k, label, req, hint in t["fields"]],
+    }
+    if custom:
+        item.update(custom=True, body=t["body"])
+    return item
+
+
+def public_templates(workspace=None):
+    items = [_public(t) for t in TEMPLATES]
+    if workspace is not None:
+        items += [_public(custom_template(c), True) for c in workspace.form_templates.all()]
+    return items
+
+
+def custom_fields(body):
+    """The blanks a company template asks for: every {name} that is not already known from the person's profile."""
+    seen = []
+    for key in PLACEHOLDER.findall(body):
+        if key not in PROFILE_KEYS and key not in seen:
+            seen.append(key)
+    return [(key, key.replace("_", " ").capitalize(), False, "") for key in seen]
+
+
+def validate_custom_body(body):
+    """Raise ValueError with a plain message when a company template cannot be filled safely."""
+    rest = PLACEHOLDER.sub("", body)
+    if "{" in rest or "}" in rest:
+        raise ValueError("Use blanks like {client_name} with letters, numbers and underscores only. Remove any other curly brackets.")
+    if len(set(PLACEHOLDER.findall(body))) > 20:
+        raise ValueError("A template can have at most 20 different blanks.")
+
+
+def custom_template(record):
+    return {
+        "id": f"custom:{record.pk}", "name": record.name, "kind": "letter", "group": record.group or "Company",
+        "fields": custom_fields(record.body), "layout": record.body, "body": record.body, "words": [],
+    }
+
+
+def blank_count(text):
+    return len(BLANK_RE.findall(text))
+
+
+def letterhead(workspace, template):
+    """The company header and footer for letters. Emails do not carry one."""
+    if template.get("kind") == "email":
+        return {"name": "", "address": "", "footer": ""}
+    return {"name": workspace.letterhead_name, "address": workspace.letterhead_address, "footer": workspace.letterhead_footer}
 
 
 def detect(question):
@@ -266,7 +574,7 @@ def detect(question):
 def clean(text):
     text = re.sub(r"^```[a-z]*\n?|\n?```$", "", text.strip(), flags=re.M)
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"(?<!\w)__(.+?)__(?!\w)", r"\1", text)
+    text = re.sub(r"(?<!\w)__(?!_)(.+?)(?<!_)__(?!\w)", r"\1", text)
     text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.M)
     text = re.sub(r"^(\s*)[*•]\s+", r"\1- ", text, flags=re.M)
     text = text.replace("`", "")
@@ -283,7 +591,7 @@ def profile_facts(persona):
         "email": persona.email,
         "phone": persona.phone,
         "address": persona.address,
-        "org": ORG,
+        "org": persona.workspace.letterhead_name or persona.workspace.name,
         "date": date.today().strftime("%d %B %Y").lstrip("0"),
     }
 
@@ -334,7 +642,7 @@ def _polish(text, provider, model, actor=None):
     return text
 
 
-def generate(persona, template, values, provider, model, details="", actor=None):
+def _generate_english(persona, template, values, provider, model, details="", actor=None):
     """Return (text, used_model). The layout is always filled by code; the model only extracts and polishes wording."""
     facts = {**profile_facts(persona), **{k: str(v).strip() for k, v in values.items() if str(v).strip()}}
     used = False
@@ -359,3 +667,34 @@ def generate(persona, template, values, provider, model, details="", actor=None)
         used = used or polished != facts[key]
         facts[key] = polished
     return clean(fill(template["layout"], facts)), used
+
+
+TRANSLATE_SYSTEM = (
+    "Translate the letter into Roman Urdu: Urdu written in English letters, polite and formal, the way official letters are "
+    "written in Pakistan. Keep every name, number, date, PKR amount, email address and every blank line (________) exactly as it is. "
+    "Keep the same line breaks. Reply with the translation only: no notes, no markdown, no quotation marks."
+)
+
+
+def _numbers(text):
+    return sorted(re.findall(r"\d+(?:[,.:]\d+)*", text))
+
+
+def to_roman_urdu(text, provider, model, actor=None):
+    """Translate a finished draft. Returns (text, translated). Falls back to the English text if a fact changed."""
+    try:
+        out = clean(router.run(actor, "form_draft", TRANSLATE_SYSTEM, text, provider, model, temperature=0.2)[0])
+    except (providers.ProviderUnavailable, providers.ProviderFailure):
+        return text, False
+    if not out or _numbers(out) != _numbers(text) or blank_count(out) != blank_count(text) or "{" in out:
+        return text, False
+    return out, True
+
+
+def generate(persona, template, values, provider, model, details="", actor=None, language="en"):
+    """Return (text, used_model, language_used). The layout is always filled by code; the model only extracts, polishes and translates."""
+    text, used = _generate_english(persona, template, values, provider, model, details, actor)
+    if language == "ur":
+        translated, ok = to_roman_urdu(text, provider, model, actor)
+        return translated, used or ok, "ur" if ok else "en"
+    return text, used, "en"

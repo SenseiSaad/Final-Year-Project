@@ -406,8 +406,19 @@ export function initials(name: string): string {
 /* ------------------------------------------------ forms, attendance, account */
 
 export type FormField = { key: string; label: string; required: boolean; hint: string };
-export type FormTemplate = { id: string; name: string; kind: "application" | "letter" | "email" | "form"; fields: FormField[] };
-export type FormDraft = { title: string; text: string; ai: boolean };
+export type FormTemplate = { id: string; name: string; kind: "application" | "letter" | "email" | "form"; group: string; fields: FormField[]; custom?: boolean; body?: string };
+export type Letterhead = { name: string; address: string; footer: string };
+export type FormDraft = {
+  title: string;
+  text: string;
+  ai: boolean;
+  kind: FormTemplate["kind"];
+  language: "en" | "ur";
+  language_note: string;
+  blanks: number;
+  blank_fields: string[];
+  letterhead: Letterhead;
+};
 
 export type AttendanceRecord = { id: number; member_id: number; day: string; check_in: string; check_out: string | null; note: string };
 export type AttendancePerson = { id: number; display_name: string; role: string; today: AttendanceRecord | null };

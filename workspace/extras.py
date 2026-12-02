@@ -11,12 +11,12 @@ from django.utils import timezone
 from . import forms, providers, router, strikes
 from .audit import append_audit
 from .hierarchy import is_full_access, visible_member_ids
-from .models import AIMessage, AIThread, AttendanceRecord, Membership, Note, WorkspaceDocument
+from .models import AIMessage, AIThread, AttendanceRecord, FormTemplate, Membership, Note, WorkspaceDocument
 
 
 def draft_in_thread(actor, thread, question, template, provider, model):
     """Answer a chat request for a form or letter with a finished draft (no document search)."""
-    text, used_model = forms.generate(actor.persona, template, {}, provider, model, details=question, actor=actor)
+    text, used_model, _language = forms.generate(actor.persona, template, {}, provider, model, details=question, actor=actor)
     if used_model:
         # Record where the wording was done, not "auto"
         shown = router.decide(actor.persona.workspace, "form_draft", question, provider, model)
@@ -39,9 +39,65 @@ def draft_in_thread(actor, thread, question, template, provider, model):
 def register(api, ApiError, body, text_field, fetch):
     """Build the views with the shared helpers from views.py (avoids a circular import)."""
 
+    def custom_json(record):
+        return {"id": f"custom:{record.pk}", "name": record.name, "group": record.group, "body": record.body}
+
+    def letterhead_json(workspace):
+        return {"name": workspace.letterhead_name, "address": workspace.letterhead_address, "footer": workspace.letterhead_footer}
+
     @api("GET")
     def form_templates(request, actor):
-        return {"templates": forms.public_templates(), "profile": forms.profile_facts(actor.persona)}
+        workspace = actor.persona.workspace
+        return {
+            "templates": forms.public_templates(workspace), "profile": forms.profile_facts(actor.persona),
+            "groups": [g for g in forms.GROUP_ORDER if g != "Company" or workspace.form_templates.exists()],
+            "letterhead": letterhead_json(workspace), "can_manage": actor.can("templates.manage"),
+        }
+
+    def template_values(payload):
+        name = text_field(payload, "name", "Name", max_length=80)
+        group = text_field(payload, "group", "Group", max_length=20, required=False, default="Company") or "Company"
+        text = text_field(payload, "body", "Wording", max_length=6000)
+        if len(text) < 20:
+            raise ApiError("Write the full wording of the template.")
+        try:
+            forms.validate_custom_body(text)
+        except ValueError as exc:
+            raise ApiError(str(exc)) from None
+        return name, group, text
+
+    @api("POST", perm="templates.manage")
+    def form_custom(request, actor):
+        name, group, text = template_values(body(request))
+        workspace = actor.persona.workspace
+        if workspace.form_templates.count() >= 50:
+            raise ApiError("A workspace can have at most 50 company templates.")
+        record = FormTemplate.objects.create(workspace=workspace, name=name, group=group, body=text, created_by=actor.persona)
+        append_audit(actor, "form.template_create", "form_template", record.pk, {"name": name})
+        return {"template": custom_json(record)}, 201
+
+    @api("PATCH", "DELETE", perm="templates.manage")
+    def form_custom_detail(request, actor, template_id):
+        record = fetch(FormTemplate, template_id, "Template")
+        if request.method == "DELETE":
+            append_audit(actor, "form.template_delete", "form_template", record.pk, {"name": record.name})
+            record.delete()
+            return {"ok": True}
+        record.name, record.group, record.body = template_values(body(request))
+        record.save()
+        append_audit(actor, "form.template_update", "form_template", record.pk, {"name": record.name})
+        return {"template": custom_json(record)}
+
+    @api("PATCH", perm="templates.manage")
+    def form_letterhead(request, actor):
+        payload = body(request)
+        workspace = actor.persona.workspace
+        workspace.letterhead_name = text_field(payload, "name", "Company name", max_length=120, required=False)
+        workspace.letterhead_address = text_field(payload, "address", "Address and contact line", max_length=200, required=False)
+        workspace.letterhead_footer = text_field(payload, "footer", "Footer", max_length=200, required=False)
+        workspace.save(update_fields=["letterhead_name", "letterhead_address", "letterhead_footer"])
+        append_audit(actor, "form.letterhead_update", "workspace", workspace.pk, {})
+        return {"letterhead": letterhead_json(workspace)}
 
     @api("POST")
     def form_generate(request, actor):
@@ -49,7 +105,12 @@ def register(api, ApiError, body, text_field, fetch):
 
         abuse.limit(actor, "draft")
         payload = body(request)
-        template = forms.BY_ID.get(payload.get("template"))
+        workspace = actor.persona.workspace
+        template_id = str(payload.get("template") or "")
+        if template_id.startswith("custom:"):
+            template = forms.custom_template(fetch(FormTemplate, template_id.split(":", 1)[1], "Template"))
+        else:
+            template = forms.BY_ID.get(template_id)
         if template is None:
             raise ApiError("Choose a form or letter type.")
         values = payload.get("values") or {}
@@ -59,17 +120,25 @@ def register(api, ApiError, body, text_field, fetch):
         missing = forms.missing_required(template, values)
         if missing:
             raise ApiError("Fill in: " + ", ".join(missing) + ".")
+        language = "ur" if payload.get("language") == "ur" else "en"
         try:
             provider, model = router.normalize(payload.get("provider"), payload.get("model"))
         except ValueError as exc:
             raise ApiError(str(exc)) from None
-        text, used_model = forms.generate(actor.persona, template, values, provider, model, actor=actor)
-        append_audit(actor, "form.generate", "form", "", {"template": template["id"], "ai": used_model})
-        return {"title": template["name"], "text": text, "ai": used_model}
+        text, used_model, language_used = forms.generate(actor.persona, template, values, provider, model, actor=actor, language=language)
+        append_audit(actor, "form.generate", "form", "", {"template": template["id"], "ai": used_model, "language": language_used})
+        return {
+            "title": template["name"], "text": text, "ai": used_model, "kind": template["kind"],
+            "language": language_used, "language_note": "Roman Urdu was not possible right now, so this is the English version." if language == "ur" and language_used == "en" else "",
+            "blanks": forms.blank_count(text),
+            "blank_fields": [label for key, label, _req, _hint in template["fields"] if not values.get(key, "").strip()],
+            "letterhead": forms.letterhead(workspace, template),
+        }
 
     @api("POST")
     def form_docx(request, actor):
         from docx import Document
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
         from docx.shared import Pt
 
         payload = body(request)
@@ -78,8 +147,23 @@ def register(api, ApiError, body, text_field, fetch):
         style = document.styles["Normal"]
         style.font.name = "Calibri"
         style.font.size = Pt(11)
+        head = forms.letterhead(actor.persona.workspace, {"kind": "letter"}) if payload.get("letterhead") else {"name": "", "address": "", "footer": ""}
+        if head["name"]:
+            paragraph = document.add_paragraph()
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = paragraph.add_run(head["name"])
+            run.bold, run.font.size = True, Pt(16)
+        if head["address"]:
+            paragraph = document.add_paragraph(head["address"])
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if head["name"] or head["address"]:
+            document.add_paragraph("_" * 70).alignment = WD_ALIGN_PARAGRAPH.CENTER
         for line in text.split("\n"):
             document.add_paragraph(line)
+        if head["footer"]:
+            paragraph = document.add_paragraph()
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.add_run(head["footer"]).font.size = Pt(9)
         buffer = io.BytesIO()
         document.save(buffer)
         response = HttpResponse(buffer.getvalue(), content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
@@ -248,6 +332,7 @@ def register(api, ApiError, body, text_field, fetch):
     return {
         "attendance_evaluate": attendance_evaluate, "attendance_qr": attendance_qr,
         "form_templates": form_templates, "form_generate": form_generate, "form_docx": form_docx,
+        "form_custom": form_custom, "form_custom_detail": form_custom_detail, "form_letterhead": form_letterhead,
         "attendance": attendance, "attendance_check": attendance_check,
         "account": account, "account_export": account_export,
     }

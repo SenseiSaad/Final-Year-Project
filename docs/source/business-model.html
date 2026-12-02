@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DocuTrust AI — Business Model</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  :root { --ink:#0a0a0b; --ink2:#44444a; --ink3:#74747c; --line:#e3e3e0; --tint:#f5f5f3; --ok:#17703f; --bad:#a62a22; }
+  html { background:#d9d9d6; }
+  body { margin:0; color:var(--ink); font:10pt/1.5 Inter, ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+         -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .page { width:210mm; height:297mm; margin:10mm auto; background:#fff; padding:15mm 16mm 13mm; position:relative; overflow:hidden;
+          page-break-after:always; break-after:page; display:flex; flex-direction:column; }
+  @media print { html{background:#fff} .page{margin:0} }
+  @media (max-width:820px){ .page{width:100%;height:auto;min-height:100vh;margin:0 0 8px} }
+
+  h1,h2,h3,p { margin:0; }
+  h2 { font-size:21pt; line-height:1.15; letter-spacing:-.02em; font-weight:650; max-width:150mm; }
+  .no { font-size:9pt; color:var(--ink3); margin-bottom:6px; font-weight:500; }
+  .lead { color:var(--ink2); font-size:11pt; margin-top:8px; max-width:150mm; }
+  h3 { font-size:11pt; font-weight:650; letter-spacing:-.005em; }
+  .muted { color:var(--ink2); }
+  .small { font-size:8.4pt; color:var(--ink3); }
+  .body { flex:1; display:flex; flex-direction:column; gap:12px; margin-top:16px; min-height:0; }
+  .foot { display:flex; justify-content:space-between; font-size:8pt; color:var(--ink3); border-top:1px solid var(--line); padding-top:8px; margin-top:12px; }
+
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:12px 13px; }
+  .card.tint { background:var(--tint); border-color:transparent; }
+  .card p { color:var(--ink2); margin-top:4px; font-size:9.4pt; }
+  .dark { background:var(--ink); color:#f4f4f2; border-color:var(--ink); }
+  .dark p, .dark .muted { color:#c6c6cb; }
+
+  /* cover */
+  .cover { background:var(--ink); color:#f4f4f2; padding:20mm 20mm 16mm; }
+  .cover .brand { display:flex; align-items:center; gap:10px; font-weight:650; font-size:12pt; }
+  .mark { width:26px; height:26px; border-radius:6px; background:#fff; color:var(--ink); display:grid; place-items:center; font-weight:750; }
+  .cover h1 { font-size:36pt; line-height:1.08; letter-spacing:-.03em; font-weight:650; max-width:150mm; margin-top:auto; }
+  .cover .sub { font-size:12.5pt; color:#c6c6cb; margin-top:14px; max-width:130mm; line-height:1.5; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin-top:34px; border-top:1px solid rgb(255 255 255/.18); }
+  .stat { padding:14px 14px 0 0; }
+  .stat b { display:block; font-size:19pt; letter-spacing:-.02em; font-weight:650; color:#fff; }
+  .stat span { font-size:9pt; color:#a9a9b0; }
+  .cover .by { margin-top:26px; font-size:9pt; color:#8d8d95; }
+
+  /* problem/solution */
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .pair .card h3 { font-size:10pt; }
+  ul.tick { list-style:none; padding:0; margin:8px 0 0; display:grid; gap:6px; }
+  ul.tick li { padding-left:16px; position:relative; font-size:9.4pt; color:var(--ink2); }
+  ul.tick li::before { content:""; position:absolute; left:0; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--ink); }
+  .bad ul.tick li::before { background:var(--bad); } .good ul.tick li::before { background:var(--ok); }
+  .claim { display:grid; grid-template-columns:34px 1fr 1fr; gap:12px; padding:11px 0; border-top:1px solid var(--line); align-items:start; }
+  .claim:last-child { border-bottom:1px solid var(--line); }
+  .claim .n { width:26px; height:26px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; font-size:9pt; font-weight:650; }
+  .claim .l { font-size:8.4pt; color:var(--ink3); margin-bottom:2px; }
+  .claim p { font-size:9.4pt; color:var(--ink2); }
+  .claim h3 { margin-top:1px; }
+
+  /* steps */
+  .steps { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .step { border-top:2px solid var(--ink); padding-top:8px; }
+  .step b { font-size:9.4pt; display:block; } .step span { font-size:8.8pt; color:var(--ink2); }
+
+  /* tables */
+  table { width:100%; border-collapse:collapse; font-size:9pt; }
+  th, td { text-align:left; padding:7px 9px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:650; font-size:9pt; background:var(--tint); }
+  td:first-child { color:var(--ink2); width:27%; }
+  .us { background:#f1f1ee; font-weight:560; }
+  th.us { background:var(--ink); color:#fff; }
+  .y { color:var(--ok); font-weight:650; } .n0 { color:var(--bad); }
+
+  /* plans */
+  .plans { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .plan { border:1px solid var(--line); border-radius:8px; padding:11px 10px; display:flex; flex-direction:column; gap:6px; }
+  .plan.hot { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .plan .t { font-weight:650; font-size:10.5pt; }
+  .plan .tag { font-size:8pt; color:var(--ink3); } .plan.hot .tag { color:#b5b5bb; }
+  .plan .p { font-size:15pt; font-weight:700; letter-spacing:-.02em; line-height:1.1; }
+  .plan .p small { font-size:8pt; font-weight:500; color:var(--ink3); letter-spacing:0; } .plan.hot .p small { color:#b5b5bb; }
+  .plan ul { list-style:none; padding:0; margin:2px 0 0; display:grid; gap:2px; font-size:8.6pt; color:var(--ink2); } .plan.hot ul { color:#d4d4d8; }
+  .plan ul li::before { content:"– "; color:var(--ink3); }
+  .why { font-size:8.4pt; border-top:1px solid var(--line); padding-top:6px; margin-top:auto; color:var(--ink2); } .plan.hot .why { border-color:rgb(255 255 255/.2); color:#d4d4d8; }
+  .acct { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .acct .card h3 { display:flex; justify-content:space-between; }
+  .pill { font-size:8pt; font-weight:600; background:var(--tint); border-radius:20px; padding:2px 8px; color:var(--ink2); }
+  .calc td:last-child, .calc th:last-child { text-align:right; }
+  .calc td:first-child { width:auto; color:var(--ink); }
+  .big { font-size:17pt; font-weight:700; letter-spacing:-.02em; }
+  .bars { display:grid; gap:7px; }
+  .bar { display:grid; grid-template-columns:78px 1fr 76px; gap:8px; align-items:center; font-size:8.8pt; }
+  .bar i { display:block; height:9px; background:var(--ink); border-radius:2px; }
+  .bar .tr { background:var(--tint); border-radius:2px; }
+  .phase { display:grid; grid-template-columns:76px 1fr; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:9.2pt; }
+  .phase b { font-weight:650; } .phase span { color:var(--ink2); }
+
+  .canvas{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:1.2fr 1.2fr 1fr;gap:8px;flex:1}
+  .cv{border:1px solid var(--line);border-radius:8px;padding:11px 12px}
+  .cv h3{font-size:10pt;margin-bottom:6px}
+  .cv ul{list-style:none;padding:0;margin:0;display:grid;gap:4px;font-size:8.8pt;color:var(--ink2)}
+  .c-partners{grid-column:1;grid-row:1/3}.c-act{grid-column:2;grid-row:1}.c-res{grid-column:2;grid-row:2}
+  .c-val{grid-column:3;grid-row:1/3;background:var(--tint);border-color:transparent}
+  .c-rel{grid-column:4;grid-row:1}.c-chan{grid-column:4;grid-row:2}.c-seg{grid-column:5;grid-row:1/3}
+  .c-cost{grid-column:1/3;grid-row:3}.c-rev{grid-column:3/6;grid-row:3}
+  .calc3 td:not(:first-child),.calc3 th:not(:first-child){text-align:right}
+  .calc3 td:first-child{width:auto;color:var(--ink)}
+  .swot{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .swot .card{padding:10px 12px}
+</style>
+</head>
+<body>
+
+<!-- 1 · COVER -->
+<section class="page cover">
+  <div class="brand"><span class="mark">D</span> DocuTrust AI</div>
+  <h1>Answers from your own files. With proof.</h1>
+  <p class="sub">A private workspace where people ask questions in English or Roman Urdu and get an answer from the documents they are allowed to open, with the source attached.</p>
+  <div class="stats">
+    <div class="stat"><b>0 guesses</b><span>No source, no answer</span></div>
+    <div class="stat"><b>PKR 0 – 24,999</b><span>Flat monthly price per workspace</span></div>
+    <div class="stat"><b>5 minutes</b><span>From sign-up to first answer</span></div>
+  </div>
+  <p class="by">Business model · Saad Waseem, M Akmal, M Talha</p>
+</section>
+
+<!-- 2 · PROBLEM + WHAT WE PROVE -->
+<section class="page">
+  <div class="no">1 · The problem and what we prove</div>
+  <h2>People already ask AI about company files. It is unsafe today.</h2>
+  <div class="body">
+    <div class="pair">
+      <div class="card tint bad"><h3>Today</h3>
+        <ul class="tick">
+          <li>Staff paste contracts and salary sheets into public chatbots.</li>
+          <li>The chatbot sounds sure even when it is wrong.</li>
+          <li>Policies sit in WhatsApp, email and shared drives. Nobody knows the latest.</li>
+          <li>Anyone with the folder link can read everything.</li>
+        </ul></div>
+      <div class="card tint good"><h3>With DocuTrust AI</h3>
+        <ul class="tick">
+          <li>Files stay in one private workspace.</li>
+          <li>Every answer shows the page it came from, or says “not found”.</li>
+          <li>Each person sees only what their role allows.</li>
+          <li>Every action is written to a tamper-proof log.</li>
+        </ul></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:6px">Three claims we are proving</h3>
+      <div class="claim"><div class="n">1</div>
+        <div><h3>The answers can be trusted</h3><p>The assistant answers only from the files, and refuses when it cannot find proof.</p></div>
+        <div><div class="l">How we prove it</div><p>A source link on every answer. A test set of questions with no answer in the files must come back as “not found”.</p></div></div>
+      <div class="claim"><div class="n">2</div>
+        <div><h3>The right people see the right files</h3><p>An intern never sees payroll. A client file never reaches another department.</p></div>
+        <div><div class="l">How we prove it</div><p>Access is checked on the server for every question. Automated tests try to break it, and the log records each attempt.</p></div></div>
+      <div class="claim"><div class="n">3</div>
+        <div><h3>A Pakistani business can afford it</h3><p>Flat rupee price, no dollar card, no per-seat bill.</p></div>
+        <div><div class="l">How we prove it</div><p>Each plan has a daily limit, so our AI cost per workspace stays below its price (page 6).</p></div></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:8px">How it works</h3>
+      <div class="steps">
+        <div class="step"><b>1 · Upload</b><span>Mark each file: private, department or company-wide.</span></div>
+        <div class="step"><b>2 · Invite</b><span>Add people and give each a role.</span></div>
+        <div class="step"><b>3 · Ask</b><span>In English or Roman Urdu. Get the answer and its source.</span></div>
+        <div class="step"><b>4 · Check</b><span>Open the activity log and verify it any time.</span></div>
+      </div>
+    </div>
+
+    <div class="card dark" style="margin-top:auto">
+      <h3>What is built and working today</h3>
+      <p>Cited answers, refusal when no proof, roles and departments, team chat with an assistant, letters and forms, activity log, rate limits and abuse protection, and cloud or fully private AI mode.</p>
+    </div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>2</span></div>
+</section>
+
+<!-- 2b · PRODUCT IN DETAIL -->
+<section class="page">
+  <div class="no">1b · The product in detail</div>
+  <h2>What is inside, in plain words.</h2>
+  <div class="body">
+    <div class="grid2">
+      <div class="card"><h3>Ask with proof</h3><p>English or Roman Urdu. Every answer names the document and page, or says “not found”.</p></div>
+      <div class="card"><h3>Documents</h3><p>PDF, Word, Markdown, text. Private, department or company-wide. Search by meaning.</p></div>
+      <div class="card"><h3>Roles and departments</h3><p>Owner, Admin, Manager, Member, Viewer. Access is checked on the server every time.</p></div>
+      <div class="card"><h3>Team chat (organization)</h3><p>Department rooms, @assistant, announcements, meeting booking, typing indicator.</p></div>
+      <div class="card"><h3>Letters and forms</h3><p>Experience, NOC and salary certificates, leave applications. Filled from the record.</p></div>
+      <div class="card"><h3>Activity log</h3><p>Uploads, questions, shares and refusals in a hash-linked history that shows tampering.</p></div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:6px">Where the AI runs</h3>
+      <table>
+        <tr><th></th><th>Cloud mode</th><th>Private mode</th></tr>
+        <tr><td>Model</td><td>Google Gemini</td><td>A model on the customer’s own machine</td></tr>
+        <tr><td>Best for</td><td>Speed, no setup</td><td>Law firms, clinics, sensitive files</td></tr>
+        <tr><td>Data sent out</td><td>Only the passages needed, each send logged</td><td>Nothing</td></tr>
+        <tr><td>Choice</td><td colspan="2">Each workspace picks one. Users see which one was used.</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3 style="margin-bottom:6px">Protection against misuse</h3>
+      <table>
+        <tr><th>Risk</th><th>What stops it</th></tr>
+        <tr><td>Scripts and floods</td><td>Per-person limits on questions, messages, uploads and invites</td></tr>
+        <tr><td>Repeated spam</td><td>The same message is blocked after three tries</td></tr>
+        <tr><td>Tricking the assistant</td><td>Override attempts are recorded; repeated ones pause the person for 15 minutes</td></tr>
+        <tr><td>Running up AI cost</td><td>Daily cloud limits per person and per workspace, set by plan</td></tr>
+        <tr><td>Malicious files</td><td>Size and unpacking limits; hidden instructions inside files are flagged</td></tr>
+        <tr><td>Password guessing</td><td>Hashed passwords; the account locks after repeated wrong attempts</td></tr>
+      </table>
+    </div>
+    <div class="card dark" style="margin-top:auto"><h3>Live today</h3><p>Web app and server are deployed and running. Payments, email delivery and uploads over 4 MB are the next items.</p></div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>3</span></div>
+</section>
+
+<!-- 3 · WHO + ACCOUNTS -->
+<section class="page">
+  <div class="no">2 · Who it is for</div>
+  <h2>Teams that hold private files and answer the same questions every week.</h2>
+  <div class="body">
+    <div class="grid2">
+      <div class="card"><h3>SMEs, 10 to 150 staff</h3><p>Textile and export houses, software houses, clinics, distributors. HR answers the same leave and policy questions daily.</p></div>
+      <div class="card"><h3>Law and tax firms</h3><p>Client contracts and notices that must never leak. Proof for every answer matters.</p></div>
+      <div class="card"><h3>Schools and universities</h3><p>Fee rules, exam policy and official letters spread across departments.</p></div>
+      <div class="card"><h3>Individuals</h3><p>Consultants, auditors, freelancers and students with hundreds of PDFs.</p></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:8px">Two account types</h3>
+      <div class="acct">
+        <div class="card"><h3>Solo account <span class="pill">One person</span></h3>
+          <ul class="tick"><li>A private library of your own files</li><li>Ask questions with sources</li><li>Letters and forms</li><li>Choose cloud or private AI</li><li class="muted">No team features, so nothing to set up</li></ul></div>
+        <div class="card"><h3>Organization account <span class="pill">A company</span></h3>
+          <ul class="tick"><li>Everything in Solo, plus:</li><li>Members, roles and departments</li><li>Team chat with @assistant, announcements</li><li>Attendance and activity log</li><li>Share with partner companies by code</li></ul></div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:8px">Who can do what (organization)</h3>
+      <table>
+        <tr><th>Role</th><th>Can</th></tr>
+        <tr><td>Owner</td><td>Everything, including plan, members and settings</td></tr>
+        <tr><td>Admin</td><td>Manage people, departments and all documents</td></tr>
+        <tr><td>Manager</td><td>Manage own department’s files and people</td></tr>
+        <tr><td>Member</td><td>Ask questions and upload to own areas</td></tr>
+        <tr><td>Viewer</td><td>Read and ask only</td></tr>
+      </table>
+    </div>
+
+    <div class="card tint" style="margin-top:auto"><h3>Who decides and who uses</h3>
+      <p>The buyer is the owner, HR or operations head. The users are everyone who asks questions. Solo users buy for themselves.</p></div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>4</span></div>
+</section>
+
+<!-- 4 · WHY US -->
+<section class="page">
+  <div class="no">3 · Why us</div>
+  <h2>Ready like software. Private like a custom build. Priced in rupees.</h2>
+  <div class="body">
+    <p class="lead" style="margin-top:0">Pakistani teams today pick between a global knowledge-base product and a custom AI project. Each leaves a gap.</p>
+    <table>
+      <tr><th></th><th class="us">DocuTrust AI</th><th>Document360</th><th>LogicSpark</th></tr>
+      <tr><td>What it is</td><td class="us">Ready-made private Q&amp;A for company files</td><td>Knowledge-base software for help centres and internal wikis</td><td>Agency that builds custom AI apps</td></tr>
+      <tr><td>Best fit</td><td class="us">SMEs, firms, schools, individuals</td><td>Software and support teams publishing articles</td><td>Larger firms with an IT budget</td></tr>
+      <tr><td>Time to start</td><td class="us">Minutes, self-serve</td><td>Sales call and setup</td><td>Weeks to months per project</td></tr>
+      <tr><td>Price</td><td class="us">Flat PKR per workspace</td><td>Quote in USD, per project*</td><td>Project or monthly team fee</td></tr>
+      <tr><td>Answer with source</td><td class="us"><span class="y">Always, or “not found”</span></td><td>Search over published articles</td><td>Only if built that way</td></tr>
+      <tr><td>Per-person file access</td><td class="us"><span class="y">Built in</span></td><td>Reader and editor permissions on articles</td><td>Custom work</td></tr>
+      <tr><td>Roman Urdu</td><td class="us"><span class="y">Yes</span></td><td>Not a focus</td><td>If requested</td></tr>
+      <tr><td>Pakistani letters</td><td class="us"><span class="y">Ready templates</span></td><td><span class="n0">No</span></td><td>Custom work</td></tr>
+      <tr><td>Fully private option</td><td class="us"><span class="y">Yes, runs on own machine</span></td><td>Cloud service</td><td>Possible, extra cost</td></tr>
+      <tr><td>Who owns the upkeep</td><td class="us">We do</td><td>Vendor</td><td>The client, after hand-over</td></tr>
+    </table>
+    <p class="small">*Document360 no longer publishes prices. Third-party estimates for 2026 are about USD 200 to 500 per project per month (roughly PKR 55,000 to 140,000), with AI features sold as extras. LogicSpark details come from its public site (AI agents, RAG assistants, project work). Both products are good at what they do; they solve a different problem from ours.</p>
+
+    <div class="grid3" style="margin-top:auto">
+      <div class="card dark"><h3>1 · No build wait</h3><p>Sign up and ask on day one. No project, no engineers.</p></div>
+      <div class="card dark"><h3>2 · Made for private files</h3><p>Access rules and proof come first, not as an add-on.</p></div>
+      <div class="card dark"><h3>3 · Local to Pakistan</h3><p>Rupee price, Roman Urdu, local letters, optional offline mode.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>5</span></div>
+</section>
+
+<!-- 5 · PRICING -->
+<section class="page">
+  <div class="no">4 · Pricing</div>
+  <h2>One flat price per workspace. No per-person fee, no surprise bill.</h2>
+  <div class="body">
+    <div class="plans">
+      <div class="plan"><div class="t">Free</div><div class="tag">Solo or small team</div><div class="p">PKR 0</div>
+        <ul><li>3 people</li><li>25 documents</li><li>100 MB storage</li><li>40 questions a day</li><li>Sources and activity log</li></ul>
+        <div class="why">Try it on real files before paying.</div></div>
+      <div class="plan"><div class="t">Solo Pro</div><div class="tag">Solo account</div><div class="p">1,499 <small>/ month</small></div>
+        <ul><li>1 person</li><li>300 documents</li><li>2 GB storage</li><li>200 questions a day</li><li>Letters and forms</li></ul>
+        <div class="why">Less than one lunch out per week.</div></div>
+      <div class="plan hot"><div class="t">Team</div><div class="tag">Organization · most chosen</div><div class="p">7,999 <small>/ month</small></div>
+        <ul><li>15 people</li><li>1,000 documents</li><li>10 GB storage</li><li>800 questions a day</li><li>Roles, departments, team chat</li></ul>
+        <div class="why">About PKR 533 per person.</div></div>
+      <div class="plan"><div class="t">Business</div><div class="tag">Organization</div><div class="p">24,999 <small>/ month</small></div>
+        <ul><li>75 people</li><li>5,000 documents</li><li>50 GB storage</li><li>4,000 questions a day</li><li>Partner sharing, priority help</li></ul>
+        <div class="why">About PKR 333 per person.</div></div>
+      <div class="plan"><div class="t">Private</div><div class="tag">Own server · later</div><div class="p">75,000+ <small>/ month</small></div>
+        <ul><li>Unlimited people</li><li>Runs inside your office</li><li>No data leaves the building</li><li>Setup and support</li></ul>
+        <div class="why">For banks, hospitals, groups.</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h3>Why these prices hold up</h3>
+        <ul class="tick">
+          <li><b>Rupees, not dollars.</b> No foreign card, no exchange-rate risk for the customer.</li>
+          <li><b>Per workspace, not per seat.</b> Adding a new hire costs nothing, so the whole company uses it.</li>
+          <li><b>Daily limits.</b> They keep our AI cost below the price, even on a busy day.</li>
+          <li><b>Far below the alternatives.</b> Page 5: a quoted help-centre tool starts around PKR 55,000.</li>
+        </ul></div>
+      <div class="card"><h3>What a plan costs us</h3>
+        <table class="calc">
+          <tr><td>One cloud answer (AI cost)</td><td>PKR 0.3 – 1.5</td></tr>
+          <tr><td>Team, typical month*</td><td>~PKR 1,300</td></tr>
+          <tr><td>Team price</td><td>PKR 7,999</td></tr>
+          <tr><td><b>Margin on AI cost</b></td><td><b>~80%</b></td></tr>
+        </table>
+        <p class="small" style="margin-top:6px">*15 people × 5 questions × 22 working days × PKR 0.8. Hosting is extra and shared across all customers.</p></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:6px">What changes between plans</h3>
+      <table>
+        <tr><th></th><th>Free</th><th>Solo Pro</th><th>Team</th><th>Business</th></tr>
+        <tr><td>Account type</td><td>Solo or Org</td><td>Solo</td><td>Org</td><td>Org</td></tr>
+        <tr><td>Files per person</td><td>25</td><td>300</td><td>50</td><td>50</td></tr>
+        <tr><td>AI answers per person per day</td><td>30</td><td>250</td><td>120</td><td>200</td></tr>
+        <tr><td>Team chat, roles, departments</td><td>Org only</td><td>–</td><td>Yes</td><td>Yes</td></tr>
+      </table>
+    </div>
+    <p class="small" style="margin-top:auto">Limits are set on the server and can be raised per customer by the Owner of the platform. Payment collection (bank transfer, Raast, card) comes in phase 2.</p>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>6</span></div>
+</section>
+
+<!-- 7 · CANVAS -->
+<section class="page">
+  <div class="no">5 · Business model canvas</div>
+  <h2>The whole business on one page.</h2>
+  <div class="body">
+    <div class="canvas">
+      <div class="cv c-partners"><h3>Key partners</h3><ul><li>Google (Gemini AI)</li><li>Vercel and Neon (hosting, database)</li><li>Raast, Safepay (payments, later)</li><li>CA and law firms (referrals)</li><li>Universities (pilots)</li></ul></div>
+      <div class="cv c-act"><h3>Key activities</h3><ul><li>Product and accuracy testing</li><li>Guided onboarding</li><li>Founder-led demos</li><li>Security and misuse monitoring</li></ul></div>
+      <div class="cv c-val"><h3>Value proposition</h3><ul><li>Answers with proof, or “not found”</li><li>Each person sees only their files</li><li>Flat rupee price, no per-seat fee</li><li>Roman Urdu and local letters</li><li>Fully private option</li></ul></div>
+      <div class="cv c-rel"><h3>Customer relationships</h3><ul><li>Self-serve free plan</li><li>Guided pilot for firms</li><li>WhatsApp and email support</li></ul></div>
+      <div class="cv c-seg"><h3>Customer segments</h3><ul><li>SMEs, 10 to 150 staff</li><li>Law and CA firms</li><li>Schools and universities</li><li>Solo professionals</li></ul></div>
+      <div class="cv c-res"><h3>Key resources</h3><ul><li>Working product, live today</li><li>Cloud and local AI</li><li>Founders’ engineering skills</li><li>Test sets of real-style documents</li></ul></div>
+      <div class="cv c-chan"><h3>Channels</h3><ul><li>Free sign-up on the website</li><li>Demos to HR and operations heads</li><li>Referrals, LinkedIn, WhatsApp</li></ul></div>
+      <div class="cv c-cost"><h3>Cost structure</h3><ul><li>AI cost per answer (variable)</li><li>Hosting and tools</li><li>Marketing and demos</li><li>Support and payment fees</li><li>Legal and security review</li></ul></div>
+      <div class="cv c-rev"><h3>Revenue streams</h3><ul><li>Monthly plans: Solo Pro, Team, Business</li><li>Annual billing (two months free)</li><li>One-time setup service</li><li>Private install contracts</li></ul></div>
+    </div>
+    <div class="card dark" style="margin-top:auto"><h3>In one breath</h3>
+      <p>DocuTrust AI gives Pakistani teams and professionals a private workspace where AI answers only from their own files and always shows the source. We charge a flat monthly rupee price per workspace, starting free. Our edge is trust, local fit and speed to start, against global tools priced in dollars and custom builds that take months.</p></div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>7</span></div>
+</section>
+
+<!-- 8 · UNIT ECONOMICS + PROJECTION -->
+<section class="page">
+  <div class="no">6 · Unit economics and the first year</div>
+  <h2>Each customer pays back in about two months.</h2>
+  <div class="body">
+    <table class="calc3">
+      <tr><th>Per customer, per month</th><th>Solo Pro</th><th>Team</th><th>Business</th></tr>
+      <tr><td>Price (ARPU)</td><td>1,499</td><td>7,999</td><td>24,999</td></tr>
+      <tr><td>AI cost per answer (Assumption: PKR 0.8)</td><td>240</td><td>1,320</td><td>6,600</td></tr>
+      <tr><td>Payment fee (Assumption: 2.5%)</td><td>37</td><td>200</td><td>625</td></tr>
+      <tr><td><b>Gross margin</b></td><td><b>81%</b></td><td><b>81%</b></td><td><b>71%</b></td></tr>
+      <tr><td>Cost to win a customer, CAC (Assumption)</td><td>2,500</td><td>15,000</td><td>40,000</td></tr>
+      <tr><td>Monthly churn (Assumption)</td><td>8%</td><td>4%</td><td>2%</td></tr>
+      <tr><td>Lifetime value, LTV</td><td>15,300</td><td>162,000</td><td>887,000</td></tr>
+      <tr><td><b>LTV ÷ CAC</b></td><td><b>6×</b></td><td><b>11×</b></td><td><b>22×</b></td></tr>
+      <tr><td>Months to recover CAC</td><td>2.0</td><td>2.3</td><td>2.3</td></tr>
+    </table>
+    <p class="small" style="margin-top:-4px">Gross margin = (price − AI cost − payment fee) ÷ price. LTV = price × gross margin ÷ monthly churn. Payback = CAC ÷ (price × gross margin).</p>
+
+    <div class="grid2">
+      <div class="card"><h3>Break-even</h3>
+        <p>Fixed cost a month: PKR 100,000 (Assumption; founders unpaid).</p>
+        <p style="margin-top:8px"><b>Revenue needed = 100,000 ÷ 0.80 ≈ PKR 125,000 a month</b>, about 12 Team and 20 Solo Pro accounts.</p></div>
+      <div class="card"><h3>Pricing logic</h3>
+        <p>Set against the alternative, not our cost. A quoted help-centre tool starts near PKR 55,000. Team is under 15% of that, and daily limits protect the margin.</p></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:6px">12-month projection (PKR thousands)</h3>
+      <table class="calc3">
+        <tr><th></th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Year</th></tr>
+        <tr><td>Paying accounts at quarter end (Solo / Team / Business / Private)</td><td>0</td><td>25 / 6 / 1 / 0</td><td>50 / 18 / 4 / 0</td><td>80 / 35 / 8 / 2</td><td>125</td></tr>
+        <tr><td>Monthly recurring revenue at quarter end</td><td>0</td><td>110</td><td>319</td><td>750</td><td></td></tr>
+        <tr><td>Revenue</td><td>0</td><td>200</td><td>709</td><td>1,800</td><td><b>2,709</b></td></tr>
+        <tr><td>Costs (fixed plus 20% variable)</td><td>300</td><td>340</td><td>532</td><td>840</td><td>2,012</td></tr>
+        <tr><td><b>Profit</b></td><td>−300</td><td>−140</td><td>177</td><td>960</td><td><b>697</b></td></tr>
+      </table>
+      <p class="small" style="margin-top:8px">All figures are an Assumption. Q1 is a free pilot, payments start in month 4, fixed cost rises from 100k to 160k a month. 750k a month is about PKR 9 million a year.</p>
+    </div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>8</span></div>
+</section>
+
+<!-- 9 · GTM, VALIDATION, NEXT STEPS -->
+<section class="page">
+  <div class="no">7 · Getting customers</div>
+  <h2>First 90 days, then three cheap tests.</h2>
+  <div class="body">
+    <div>
+      <h3 style="margin-bottom:4px">First 90 days</h3>
+      <div class="phase"><b>Days 1–14</b><span>Fix the pitch and the demo. Prepare a test set of 50 real-style questions. Make a 3-minute demo video.</span></div>
+      <div class="phase"><b>Days 15–30</b><span>List 60 target firms in Lahore, Karachi and Islamabad. Contact 30 HR and operations heads on LinkedIn and WhatsApp. Book 10 demos.</span></div>
+      <div class="phase"><b>Days 31–60</b><span>Start 5 free pilots on the firm’s own files. Meet each weekly. Record hours saved and questions answered correctly.</span></div>
+      <div class="phase" style="border-bottom:1px solid var(--line)"><b>Days 61–90</b><span>Ask each pilot to commit to a paid plan. Ask two CA or law firms for referrals. Turn on local payments.</span></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:6px">Three cheap experiments before building more</h3>
+      <table>
+        <tr><th>Test</th><th>How</th><th>Pass mark (Assumption)</th></tr>
+        <tr><td><b>1 · Accuracy</b></td><td>Ask 50 questions on 10 real SME documents. Include 10 questions that have no answer.</td><td>90% correct with source. All 10 refused.</td></tr>
+        <tr><td><b>2 · Interest</b></td><td>Send the landing page with PKR prices to 100 target people.</td><td>10 sign up. 3 say they would pay.</td></tr>
+        <tr><td><b>3 · Willingness to pay</b></td><td>Run 3 pilots. At the end, ask for a signed commitment at the Team price.</td><td>2 of 3 commit.</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:6px">Next 30 days</h3>
+      <ul class="tick">
+        <li>Run the accuracy test and write down the score. <span class="muted">(Week 1)</span></li>
+        <li>Set the Gemini key and run all database migrations on the live site. <span class="muted">(Week 1)</span></li>
+        <li>Choose a payment partner: Raast, Safepay or manual bank transfer. <span class="muted">(Week 2)</span></li>
+        <li>Record the demo video and update the landing page. <span class="muted">(Week 2)</span></li>
+        <li>Contact 30 firms and book 10 demos. <span class="muted">(Weeks 2 to 4)</span></li>
+        <li>Add email delivery for password reset and invites. <span class="muted">(Week 3)</span></li>
+        <li>Write a one-page privacy note and a pilot agreement. <span class="muted">(Week 4)</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>9</span></div>
+</section>
+
+<!-- 10 · SWOT, RISKS, QUESTIONS -->
+<section class="page">
+  <div class="no">8 · Strengths and risks</div>
+  <h2>What helps us, what could hurt us.</h2>
+  <div class="body">
+    <div class="swot">
+      <div class="card"><h3>Strengths</h3><ul class="tick"><li>Product already works and is live</li><li>Proof on every answer</li><li>Rupee price and Roman Urdu</li><li>Cloud or private AI</li></ul></div>
+      <div class="card"><h3>Weaknesses</h3><ul class="tick"><li>Small team, no sales staff</li><li>No payments or email yet</li><li>Uploads limited to 4 MB online</li><li>No customers or case studies yet</li></ul></div>
+      <div class="card"><h3>Opportunities</h3><ul class="tick"><li>Many SMEs with no document tools</li><li>Firms already use public chatbots</li><li>No local competitor focused on this</li><li>Referrals through CA and law firms</li></ul></div>
+      <div class="card"><h3>Threats</h3><ul class="tick"><li>Global tools add Urdu and lower prices</li><li>Free chatbots keep improving</li><li>AI provider price or rule changes</li><li>Data-protection rules in Pakistan</li></ul></div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:6px">Top 5 risks</h3>
+      <table>
+        <tr><th>Risk</th><th>How we reduce it</th></tr>
+        <tr><td><b>1 · A wrong answer</b></td><td>Answer only from files, show the source, refuse when unsure. Keep a test set and run it before every release.</td></tr>
+        <tr><td><b>2 · A data leak</b></td><td>Check access on the server for every question. Automated permission tests. Hash-linked log. Private mode for sensitive firms.</td></tr>
+        <tr><td><b>3 · AI cost climbs</b></td><td>Daily limits per person and per workspace. Alerts on usage. Move heavy users to a higher plan.</td></tr>
+        <tr><td><b>4 · Slow sales</b></td><td>Free plan, guided pilots, referral partners. Cut the cost per demo with a recorded video.</td></tr>
+        <tr><td><b>5 · Scanned or Urdu-script files</b></td><td>Say clearly what works today. Add OCR as a paid setup service. Test on real files before each pilot.</td></tr>
+      </table>
+    </div>
+
+    <div class="card tint" style="margin-top:auto"><h3>Five questions to settle next</h3>
+      <ul class="tick">
+        <li>Will the founders take a salary in year one, or work unpaid as assumed here?</li>
+        <li>Is there funding or credits, or is this bootstrapped?</li>
+        <li>Which payment partner will you use, and do you have a registered company for it?</li>
+        <li>Which city and which industry do you start with?</li>
+        <li>Do any target customers need their data kept in Pakistan?</li>
+      </ul></div>
+  </div>
+  <div class="foot"><span>DocuTrust AI · Business model</span><span>10</span></div>
+</section>
+
+</body>
+</html>

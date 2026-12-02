@@ -11,6 +11,8 @@ from django.http import HttpResponse
 
 HEADER = "X-Origin-Verify"
 OPEN_PATHS = ("/api/workspace/health/",)
+# The Django dashboard is opened straight on the API host and has its own sign-in; its files are public assets
+OPEN_PREFIXES = ("/admin/", "/static/")
 
 
 class OriginGuardMiddleware:
@@ -19,7 +21,7 @@ class OriginGuardMiddleware:
 
     def __call__(self, request):
         secret = settings.ORIGIN_SECRET
-        if secret and request.path not in OPEN_PATHS:
+        if secret and request.path not in OPEN_PATHS and not request.path.startswith(OPEN_PREFIXES):
             sent = request.headers.get(HEADER, "")
             if not hmac.compare_digest(sent.encode(), secret.encode()):
                 return HttpResponse("Forbidden", status=403, content_type="text/plain")

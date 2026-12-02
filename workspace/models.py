@@ -51,6 +51,10 @@ class Workspace(models.Model):
     # Tasks that read stored documents can never be listed here.
     # The code other companies use to share a document with this one (see shares.py)
     company_code = models.CharField(max_length=12, unique=True, null=True, blank=True, editable=False)
+    # Header and footer printed on letters and downloads
+    letterhead_name = models.CharField(max_length=120, blank=True)
+    letterhead_address = models.CharField(max_length=200, blank=True)
+    letterhead_footer = models.CharField(max_length=200, blank=True)
     ai_priority = models.CharField(max_length=10, default="balanced")
     cloud_tasks = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -616,3 +620,20 @@ class StoredFile(models.Model):
     content = models.BinaryField()
     size = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class FormTemplate(models.Model):
+    """A letter or form written once by the company, with {blanks} that members fill in."""
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="form_templates")
+    name = models.CharField(max_length=80)
+    group = models.CharField(max_length=20, default="Company")
+    body = models.TextField(max_length=6000)
+    created_by = models.ForeignKey(Membership, null=True, blank=True, on_delete=models.SET_NULL, related_name="form_templates")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+
+    def __str__(self):
+        return self.name

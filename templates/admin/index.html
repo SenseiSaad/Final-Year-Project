@@ -1,0 +1,33 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<style>
+  .dt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 24px}
+  .dt-card{border:1px solid var(--hairline-color,#ddd);border-radius:8px;padding:14px 16px;background:var(--body-bg,#fff)}
+  .dt-card b{display:block;font-size:24px;line-height:1.2;color:var(--body-fg,#111)}
+  .dt-card span{font-size:12px;color:var(--body-quiet-color,#666)}
+  .dt-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;margin:0 0 28px}
+  .dt-row table{width:100%}
+  .dt-note{margin:0 0 24px;padding:12px 16px;border:1px solid var(--hairline-color,#ddd);border-radius:8px;font-size:13px;color:var(--body-quiet-color,#666)}
+</style>
+<div class="dt-grid">
+  {% for card in dashboard.cards %}<div class="dt-card"><b>{{ card.value }}</b><span>{{ card.label }}</span></div>{% endfor %}
+</div>
+<div class="dt-row">
+  <div>
+    <h2>Plans</h2>
+    <table>
+      <thead><tr><th>Plan</th><th>Workspaces</th></tr></thead>
+      <tbody>{% for row in dashboard.plans %}<tr><td>{{ row.label }}</td><td>{{ row.count }}</td></tr>{% empty %}<tr><td colspan="2">No workspaces yet.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div>
+    <h2>Newest workspaces</h2>
+    <table>
+      <thead><tr><th>Name</th><th>Type</th><th>Plan</th><th>Created</th></tr></thead>
+      <tbody>{% for w in dashboard.recent %}<tr><td><a href="{% url 'admin:workspace_workspace_change' w.pk %}">{{ w.name }}</a></td><td>{{ w.get_kind_display }}</td><td>{{ w.plan }}</td><td>{{ w.created_at|date:"d M Y" }}</td></tr>{% empty %}<tr><td colspan="4">Nothing yet.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+<p class="dt-note"><b>Wiping data.</b> Delete a workspace under Workspaces to remove it with all its people, documents, chats and logs. A workspace marked Protected must be unprotected first. People who signed in without a workspace are under Users.</p>
+{{ block.super }}
+{% endblock %}

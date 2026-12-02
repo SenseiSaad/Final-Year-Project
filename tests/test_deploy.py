@@ -153,3 +153,36 @@ def test_audit_events_record_where_the_request_came_from():
     from workspace.audit import verify_chain
 
     assert verify_chain(event.workspace_id)[0] is True
+
+
+@pytest.mark.django_db
+def test_admin_dashboard_opens_without_the_origin_secret_and_shows_counts(settings, client):
+    from accounts.models import User
+
+    settings.ORIGIN_SECRET = "s3cret-for-test"
+    assert client.get("/api/workspace/bootstrap/").status_code == 403
+    assert client.get("/admin/login/").status_code == 200
+    User.objects.create_superuser("dash-admin", "dash@example.com", "Dash-Admin-Test-1")
+    assert client.login(username="dash-admin", password="Dash-Admin-Test-1")
+    page = client.get("/admin/")
+    assert page.status_code == 200 and b"Workspaces" in page.content and b"Cloud AI sends today" in page.content
+    assert client.get("/admin/workspace/workspace/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_admin_can_wipe_a_workspace_and_its_accounts(client):
+    from django.test import Client
+
+    from accounts.models import User
+
+    visitor = Client()
+    payload = {"email": "wipe-me@example.com", "password": "Wipe-Me-Test-1234", "display_name": "Wipe Me", "account_type": "solo"}
+    assert visitor.post("/api/workspace/auth/signup/", payload, content_type="application/json", HTTP_X_REQUESTED_WITH="docutrust").status_code == 201
+    workspace = Workspace.objects.get(memberships__user__email="wipe-me@example.com")
+    User.objects.create_superuser("wiper", "wiper@example.com", "Wiper-Admin-Test-1")
+    assert client.login(username="wiper", password="Wiper-Admin-Test-1")
+    url = f"/admin/workspace/workspace/{workspace.pk}/delete/"
+    assert client.get(url).status_code == 200
+    assert client.post(url, {"post": "yes"}).status_code == 302
+    assert not Workspace.objects.filter(pk=workspace.pk).exists()
+    assert not User.objects.filter(email="wipe-me@example.com").exists()

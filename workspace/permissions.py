@@ -19,6 +19,7 @@ PERMISSIONS = [
     ("ai.settings", "Manage AI settings", "Choose the default model and whether cloud models may be used."),
     ("workspace.manage", "Manage the workspace", "Edit the organization details and delete the workspace. Held only by the Owner."),
     ("announcements.manage", "Manage announcements", "Post, pin and remove workspace announcements."),
+    ("templates.manage", "Manage letter templates", "Save the company's own letter wording and set the letterhead."),
 ]
 ALL_KEYS = {key for key, _label, _desc in PERMISSIONS}
 # Permissions that may be granted to any role (delegation) but never implied by rank.
@@ -34,7 +35,7 @@ ROLE_DEFS = {
         [
             "documents.view_all", "documents.upload", "documents.manage", "rooms.create", "rooms.post",
             "rooms.view_all", "chat.use", "departments.manage", "users.invite", "users.manage",
-            "roles.edit", "audit.view", "usage.view", "ai.settings", "announcements.manage",
+            "roles.edit", "audit.view", "usage.view", "ai.settings", "announcements.manage", "templates.manage",
         ],
     ),
     "manager": (
