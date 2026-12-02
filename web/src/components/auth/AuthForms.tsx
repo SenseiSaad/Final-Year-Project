@@ -7,12 +7,18 @@ import { useTransitionRouter } from "@/components/motion/TransitionProvider";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
-import { type SessionInfo, acceptInvite, changePassword, forgotPassword, login, resetPassword, signup } from "@/lib/auth";
+import { SuffixInput } from "@/components/ui/SuffixInput";
+import { type SessionInfo, acceptInvite, changePassword, login, resetPassword, signup } from "@/lib/auth";
 import { apiRequest, errorMessage } from "@/lib/workspace-api";
 
 import { AuthLink, AuthShell } from "./AuthShell";
 
 const RULE = "At least 10 characters";
+
+/* A starting company address from an organization's name */
+function slugFromName(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+}
 
 /* Shared submit handling: busy flag and one error line */
 function useAction(run: () => Promise<unknown>, done: () => void) {
@@ -64,21 +70,21 @@ export function LoginForm() {
   useRedirectIfSignedIn();
   const { go } = useTransitionRouter();
   const id = useId();
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const { busy, error, submit } = useAction(
-    () => login(email, password).then((session) => (session.user.must_change_password ? go("/change-password", { replace: true }) : go("/workspace", { replace: true, mark: true }))),
+    () => login(name, password).then((session) => (session.user.must_change_password ? go("/change-password", { replace: true }) : go("/workspace", { replace: true, mark: true }))),
     () => undefined,
   );
   return (
     <AuthShell
       title="Sign in"
-      intro="Use the email and password for your workspace."
+      intro="Use your username and password. Your username looks like name@company."
       footer={<>New here? <AuthLink href="/signup">Create a workspace</AuthLink></>}
     >
       <Form onSubmit={submit} error={error} busy={busy} label="Sign in">
-        <Field htmlFor={`${id}-email`} label="Email">
-          <Input id={`${id}-email`} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field htmlFor={`${id}-name`} label="Username" hint="For example ayesha@acme">
+          <SuffixInput id={`${id}-name`} suffix=".vercel.app" placeholder="username@company" autoComplete="username" required value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field htmlFor={`${id}-pw`} label="Password">
           <Input id={`${id}-pw`} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -95,14 +101,23 @@ export function SignupForm() {
   const id = useId();
   const [kind, setKind] = useState(0);
   const org = kind === 1;
-  const [v, setV] = useState({ display_name: "", workspace_name: "", designation: "", email: "", expected_size: "", website: "", password: "" });
+  const [v, setV] = useState({ display_name: "", workspace_name: "", designation: "", username: "", company_slug: "", expected_size: "", website: "", password: "" });
+  const [slugEdited, setSlugEdited] = useState(false);
   const set = (key: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [key]: e.target.value });
+  // The company address follows the organization's name until the person types their own
+  const setOrgName = (e: { target: { value: string } }) => setV({ ...v, workspace_name: e.target.value, company_slug: slugEdited ? v.company_slug : slugFromName(e.target.value) });
+  const setSlug = (e: { target: { value: string } }) => {
+    setSlugEdited(true);
+    setV({ ...v, company_slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") });
+  };
+  const setUsername = (e: { target: { value: string } }) => setV({ ...v, username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, "") });
+  const domain = org ? `${v.company_slug || "company"}.vercel.app` : "solo.vercel.app";
   const { busy, error, submit } = useAction(
     () =>
       signup(
         org
           ? { ...v, account_type: "organization" }
-          : { account_type: "solo", display_name: v.display_name, email: v.email, password: v.password, workspace_name: "" },
+          : { account_type: "solo", display_name: v.display_name, username: v.username, password: v.password, workspace_name: "" },
       ),
     () => go("/workspace", { replace: true, mark: true }),
   );
@@ -116,7 +131,12 @@ export function SignupForm() {
       <Form onSubmit={submit} error={error} busy={busy} label={org ? "Create organization" : "Create workspace"}>
         {org && (
           <Field htmlFor={`${id}-ws`} label="Organization name">
-            <Input id={`${id}-ws`} autoComplete="organization" required value={v.workspace_name} onChange={set("workspace_name")} />
+            <Input id={`${id}-ws`} autoComplete="organization" required value={v.workspace_name} onChange={setOrgName} />
+          </Field>
+        )}
+        {org && (
+          <Field htmlFor={`${id}-slug`} label="Company address" hint="Everyone in your company signs in with it">
+            <SuffixInput id={`${id}-slug`} suffix=".vercel.app" placeholder="company" required maxLength={30} value={v.company_slug} onChange={setSlug} />
           </Field>
         )}
         <Field htmlFor={`${id}-name`} label="Your name">
@@ -127,8 +147,8 @@ export function SignupForm() {
             <Input id={`${id}-role`} autoComplete="organization-title" required value={v.designation} onChange={set("designation")} />
           </Field>
         )}
-        <Field htmlFor={`${id}-email`} label={org ? "Work email" : "Email"}>
-          <Input id={`${id}-email`} type="email" autoComplete="username" required value={v.email} onChange={set("email")} />
+        <Field htmlFor={`${id}-user`} label="Your username" hint="Letters, numbers, dots, dashes">
+          <SuffixInput id={`${id}-user`} suffix={`@${domain}`} placeholder="username" autoComplete="username" required maxLength={30} value={v.username} onChange={setUsername} />
         </Field>
         {org && (
           <div className="grid gap-5 sm:grid-cols-2">
@@ -149,21 +169,15 @@ export function SignupForm() {
 }
 
 export function ForgotForm() {
-  const id = useId();
-  const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
-  const { busy, error, submit } = useAction(() => forgotPassword(email), () => setSent(true));
   return (
-    <AuthShell title="Reset your password" intro="Enter your email. If an account exists, we send a link that works for one hour." footer={<AuthLink href="/login">Back to sign in</AuthLink>}>
-      {sent ? (
-        <p role="status" className="text-[15px] leading-[24px] text-ink-2">If that email has an account, a reset link is on its way.</p>
-      ) : (
-        <Form onSubmit={submit} error={error} busy={busy} label="Send reset link">
-          <Field htmlFor={`${id}-email`} label="Email">
-            <Input id={`${id}-email`} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
-        </Form>
-      )}
+    <AuthShell
+      title="Reset your password"
+      intro="Reset links by email are not switched on yet."
+      footer={<AuthLink href="/login">Back to sign in</AuthLink>}
+    >
+      <p role="status" className="text-[15px] leading-[24px] text-ink-2">
+        Ask the Owner or an administrator of your workspace to reset your password. They will give you a temporary one, and you choose your own when you sign in.
+      </p>
     </AuthShell>
   );
 }

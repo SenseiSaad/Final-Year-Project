@@ -28,7 +28,7 @@ from workspace.provisioning import purge_workspace
 COMPANY = "Northwind Logistics"
 API = "/api/workspace/"
 H = {"HTTP_X_REQUESTED_WITH": "docutrust"}
-DOMAIN = "northwind-demo.example"  # a reserved name: no mail can ever leave for it
+DOMAIN = "northwind.vercel.app"
 
 WORDS = ["cedar", "lantern", "harbor", "falcon", "maple", "copper", "willow", "ember", "summit", "meadow", "river", "orchid", "granite", "violet", "anchor", "pebble"]
 
@@ -193,7 +193,7 @@ class Command(BaseCommand):
         self.step("1. The Chief Executive Officer opens the company")
         owner = clients["amina"]
         status, _ = self.call(owner, "post", "auth/signup/", {
-            "email": email["amina"], "password": passwords["amina"], "display_name": PEOPLE["amina"][0], "account_type": "organization",
+            "username": email["amina"].split("@")[0], "company_slug": "northwind", "password": passwords["amina"], "display_name": PEOPLE["amina"][0], "account_type": "organization",
             "workspace_name": COMPANY, "designation": "Chief Executive Officer", "website": "northwind-logistics.example", "expected_size": 120,
         })
         self.ok("organization sign-up creates the workspace and its Owner", status == 201)
@@ -208,16 +208,16 @@ class Command(BaseCommand):
         self.step("2. People join: two by invitation, four created by the administrator")
         for key in ("bilal", "sara"):
             name, role, dept = PEOPLE[key][:3]
-            _, data = self.call(owner, "post", "invites/", {"email": email[key], "role": role, "department_id": departments[dept]})
+            _, data = self.call(owner, "post", "invites/", {"username": email[key].split("@")[0], "role": role, "department_id": departments[dept]})
             token = data["invite_url"].split("token=")[1]
             status, _ = self.call(clients[key], "post", "auth/accept-invite/", {"token": token, "display_name": name, "password": passwords[key]})
             self.ok(f"{name} accepts an invitation as {role}", status in (200, 201))
         admin = clients["bilal"]
         for key in ("omar", "hina", "zain", "imran"):
             name, role, dept = PEOPLE[key][:3]
-            _, data = self.call(admin, "post", "members/", {"email": email[key], "role": role, "department_id": departments[dept], "display_name": name})
+            _, data = self.call(admin, "post", "members/", {"username": email[key].split("@")[0], "role": role, "department_id": departments[dept], "display_name": name})
             temp = data["temp_password"]
-            self.call(clients[key], "post", "auth/login/", {"email": email[key], "password": temp})
+            self.call(clients[key], "post", "auth/login/", {"username": email[key], "password": temp})
             blocked = self.call(clients[key], "get", "documents/")[0]
             status, _ = self.call(clients[key], "post", "auth/change-password/", {"current": temp, "password": passwords[key]})
             self.ok(f"{name} is held at a forced password change, then works", blocked == 403 and status == 200)
@@ -235,10 +235,10 @@ class Command(BaseCommand):
             # accepting an invite or changing a password already signed them in; a fresh sign-in shows a normal working day
         for key in PEOPLE:
             clients[key] = Client(REMOTE_ADDR=PEOPLE[key][3], HTTP_USER_AGENT=PEOPLE[key][4])
-            status, _ = self.call(clients[key], "post", "auth/login/", {"email": email[key], "password": passwords[key]})
+            status, _ = self.call(clients[key], "post", "auth/login/", {"username": email[key], "password": passwords[key]})
             self.ok(f"{PEOPLE[key][0]} signs in", status == 200)
         stranger = Client(REMOTE_ADDR="198.51.100.200", HTTP_USER_AGENT=FIREFOX_LINUX)
-        status, _ = self.call(stranger, "post", "auth/login/", {"email": email["zain"], "password": "wrong-password-123"})
+        status, _ = self.call(stranger, "post", "auth/login/", {"username": email["zain"], "password": "wrong-password-123"})
         self.ok("a wrong password from an unknown address is refused", status == 401)
 
         self.step("4. Each person uploads documents")
@@ -395,11 +395,11 @@ class Command(BaseCommand):
         s, _ = self.call(owner, "post", f"members/{ids['zain']}/deactivate/", {"reason": "Card number pasted into General chat; paused while we review"})
         self.ok("the Owner pauses Zain while he is signed in", still_in == 200 and s == 200)
         self.ok("his open session stops working at once", self.call(clients["zain"], "get", "documents/")[0] == 401)
-        s, _ = self.call(Client(REMOTE_ADDR=PEOPLE["zain"][3], HTTP_USER_AGENT=PEOPLE["zain"][4]), "post", "auth/login/", {"email": email["zain"], "password": passwords["zain"]})
+        s, _ = self.call(Client(REMOTE_ADDR=PEOPLE["zain"][3], HTTP_USER_AGENT=PEOPLE["zain"][4]), "post", "auth/login/", {"username": email["zain"], "password": passwords["zain"]})
         self.ok("he cannot sign in again", s == 401)
         s, _ = self.call(owner, "post", f"members/{ids['zain']}/reactivate/")
         back = Client(REMOTE_ADDR=PEOPLE["zain"][3], HTTP_USER_AGENT=PEOPLE["zain"][4])
-        s2, _ = self.call(back, "post", "auth/login/", {"email": email["zain"], "password": passwords["zain"]})
+        s2, _ = self.call(back, "post", "auth/login/", {"username": email["zain"], "password": passwords["zain"]})
         self.ok("restoring access lets him sign in again", s == 200 and s2 == 200)
         s, _ = self.call(owner, "post", f"members/{ids['imran']}/deactivate/", {"reason": "Contract ended on 30 November"})
         self.ok("the Owner pauses the contractor, and leaves that pause in place", s == 200)

@@ -33,6 +33,8 @@ class Workspace(models.Model):
     is_protected = models.BooleanField(default=False)
     # How the account was opened: one person on their own, or a company with a team
     kind = models.CharField(max_length=12, choices=[("solo", "Solo"), ("organization", "Organization")], default="organization")
+    # The company part of everyone's sign-in name (username@<slug>.vercel.app). Solo accounts have none.
+    slug = models.SlugField(max_length=30, unique=True, null=True, blank=True)
     website = models.URLField(blank=True)
     expected_size = models.PositiveIntegerField(null=True, blank=True)
     # Per-workspace limit overrides; empty means the platform default (see usage.py)

@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { SuffixInput } from "@/components/ui/SuffixInput";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -33,6 +34,7 @@ export function MembersView() {
   const myRank = boot?.roles.find((r) => r.code === boot.user.role.code)?.rank ?? 0;
   const assignable = useMemo(() => (boot?.roles ?? []).filter((r) => r.rank < myRank && r.code !== "owner"), [boot, myRank]);
   const departments = boot?.departments ?? [];
+  const domain = boot?.workspace.domain ?? "vercel.app";
 
   const [tick, setTick] = useState(0);
   const load = () => setTick((value) => value + 1);
@@ -108,10 +110,11 @@ export function MembersView() {
           <InviteForm
             roles={assignable.map((r) => ({ code: r.code, name: r.name }))}
             departments={departments}
+            domain={domain}
             onSubmit={(json) =>
               act(async () => {
                 const data = await request<{ invite_url: string }>("/invites/", { method: "POST", json });
-                setIssued({ label: "Send this link to the person you invited.", secret: data.invite_url });
+                setIssued({ label: `Send this link to ${String(json.username)}@${domain}. They choose their name and password on it.`, secret: data.invite_url });
                 setPanel(null);
               }, "Invitation created")
             }
@@ -123,10 +126,11 @@ export function MembersView() {
           <CreateForm
             roles={assignable.map((r) => ({ code: r.code, name: r.name }))}
             departments={departments}
+            domain={domain}
             onSubmit={(json) =>
               act(async () => {
                 const data = await request<{ temp_password: string }>("/members/", { method: "POST", json });
-                setIssued({ label: "Give this temporary password to the person. They must change it at first sign-in.", secret: data.temp_password });
+                setIssued({ label: `Their username is ${String(json.username)}@${domain}. Give them this temporary password. They must change it at first sign-in.`, secret: data.temp_password });
                 setPanel(null);
               }, "Account created")
             }
@@ -204,7 +208,7 @@ export function MembersView() {
           <ul className="divide-y divide-line rounded-[14px] border border-line-strong">
             {invites.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-[14px]">
-                <span className="min-w-0 flex-1 truncate">{i.email}</span>
+                <span className="min-w-0 flex-1 truncate">{i.username}</span>
                 <span className="text-ink-3">{i.role.name}{i.department ? ` · ${i.department.name}` : ""}</span>
                 <Tag tone={i.state === "pending" ? "strong" : "neutral"}>{i.state}</Tag>
                 {i.state === "pending" && (
@@ -252,15 +256,15 @@ function useMini(onSubmit: (json: Record<string, unknown>) => Promise<void>) {
   };
 }
 
-function InviteForm({ roles, departments, onSubmit }: { roles: Option[]; departments: Dept[]; onSubmit: (json: Record<string, unknown>) => Promise<void> }) {
+function InviteForm({ roles, departments, domain, onSubmit }: { roles: Option[]; departments: Dept[]; domain: string; onSubmit: (json: Record<string, unknown>) => Promise<void> }) {
   const id = useId();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [role, setRole] = useState(roles.find((r) => r.code === "member")?.code ?? roles[0]?.code ?? "");
   const [department, setDepartment] = useState("");
   const { busy, run } = useMini(onSubmit);
   return (
-    <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => run(e, { email, role, department_id: department ? Number(department) : null })}>
-      <Field htmlFor={`${id}-e`} label="Email"><Input id={`${id}-e`} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+    <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => run(e, { username, role, department_id: department ? Number(department) : null })}>
+      <Field htmlFor={`${id}-e`} label="Username" hint="Letters, numbers, dots, dashes"><SuffixInput id={`${id}-e`} suffix={`@${domain}`} required maxLength={30} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""))} /></Field>
       <Field htmlFor={`${id}-r`} label="Role"><Select id={`${id}-r`} value={role} onChange={(e) => setRole(e.target.value)}>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</Select></Field>
       <Field htmlFor={`${id}-d`} label="Department"><Select id={`${id}-d`} value={department} onChange={(e) => setDepartment(e.target.value)}><option value="">None</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
       <div className="sm:col-span-3"><Button type="submit" loading={busy}>Create invitation</Button></div>
@@ -268,17 +272,17 @@ function InviteForm({ roles, departments, onSubmit }: { roles: Option[]; departm
   );
 }
 
-function CreateForm({ roles, departments, onSubmit }: { roles: Option[]; departments: Dept[]; onSubmit: (json: Record<string, unknown>) => Promise<void> }) {
+function CreateForm({ roles, departments, domain, onSubmit }: { roles: Option[]; departments: Dept[]; domain: string; onSubmit: (json: Record<string, unknown>) => Promise<void> }) {
   const id = useId();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [role, setRole] = useState(roles.find((r) => r.code === "member")?.code ?? roles[0]?.code ?? "");
   const [department, setDepartment] = useState("");
   const { busy, run } = useMini(onSubmit);
   return (
-    <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => run(e, { display_name: name, email, role, department_id: department ? Number(department) : null })}>
+    <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => run(e, { display_name: name, username, role, department_id: department ? Number(department) : null })}>
       <Field htmlFor={`${id}-n`} label="Name"><Input id={`${id}-n`} required value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <Field htmlFor={`${id}-e`} label="Email"><Input id={`${id}-e`} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+      <Field htmlFor={`${id}-e`} label="Username" hint="Letters, numbers, dots, dashes"><SuffixInput id={`${id}-e`} suffix={`@${domain}`} required maxLength={30} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""))} /></Field>
       <Field htmlFor={`${id}-r`} label="Role"><Select id={`${id}-r`} value={role} onChange={(e) => setRole(e.target.value)}>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</Select></Field>
       <Field htmlFor={`${id}-d`} label="Department"><Select id={`${id}-d`} value={department} onChange={(e) => setDepartment(e.target.value)}><option value="">None</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
       <div className="sm:col-span-2"><Button type="submit" loading={busy}>Create account</Button></div>

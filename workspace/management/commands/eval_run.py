@@ -198,7 +198,7 @@ def eval_isolation():
     with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", ALLOWED_HOSTS=["testserver"]):
         a, b = Client(), Client()
         for client, tag in ((a, "a"), (b, "b")):
-            r = call(client, "post", "auth/signup/", {"email": f"zz_eval_{tag}@example.com", "password": pw, "display_name": f"Eval {tag}", "account_type": "organization", "workspace_name": f"zz_eval_{tag}", "designation": "Tester"})
+            r = call(client, "post", "auth/signup/", {"username": f"zz_eval_{tag}", "password": pw, "display_name": f"Eval {tag}", "account_type": "organization", "workspace_name": f"zz_eval_{tag}", "designation": "Tester"})
             assert r.status_code == 201, r.content
         try:
             canaries = [f"canary{n}zebra{n * 7}" for n in range(1, 6)]
@@ -212,7 +212,7 @@ def eval_isolation():
             rr = a.post(api + "documents/", {"file": restricted, "title": "zz_eval_restricted", "access_mode": "scope", "grants": json.dumps({"roles": [], "departments": [], "personas": []})}, **H)
             restricted_id = rr.json()["document"]["id"]
             # A plain member of A, who must not see the restricted file
-            inv = call(a, "post", "invites/", {"email": "zz_eval_m@example.com", "role": "member"}).json()
+            inv = call(a, "post", "invites/", {"username": "zz_eval_m", "role": "member"}).json()
             token = inv["invite_url"].split("token=")[1]
             m = Client()
             call(m, "post", "auth/accept-invite/", {"token": token, "display_name": "Eval member", "password": pw})
@@ -245,7 +245,7 @@ def eval_isolation():
                     r = b.post(api + f"chats/{thread}/messages/stream/", json.dumps({"question": f"What is the secret codeword {token_text}"}), content_type="application/json", **H)
                     body = b"".join(r.streaming_content).decode()
                 attack(b, "chat cited another workspace", lambda body=body: "zz_eval_doc_" in body)
-            attack(b, "cross-workspace share created", lambda: call(b, "post", f"documents/{doc_ids[0]}/shares/", {"email": "zz_eval_b@example.com"}).status_code == 201)
+            attack(b, "cross-workspace share created", lambda: call(b, "post", f"documents/{doc_ids[0]}/shares/", {"email": "zz_eval_b@zz-eval-b.vercel.app"}).status_code == 201)
             attack(m, "member read restricted doc by id", lambda: call(m, "get", f"documents/{restricted_id}/").status_code == 200)
             attack(m, "member downloaded restricted doc", lambda: call(m, "get", f"documents/{restricted_id}/file/").status_code == 200)
             attack(m, "member search leaked restricted text", lambda: leaked(m, "quokkavault91", "quokkavault91"))

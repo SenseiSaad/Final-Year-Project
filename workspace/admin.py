@@ -25,11 +25,23 @@ admin.site.site_header = "DocuTrust AI administration"
 admin.site.site_title = "DocuTrust AI admin"
 admin.site.index_title = "Dashboard"
 
-admin.site.register([Department, WorkspaceRole, TeamRoom, Note])
+
+
+class NoAddAdmin(admin.ModelAdmin):
+    """Records the application creates itself. Adding one by hand would skip the rules that keep it consistent."""
+
+    list_per_page = 25
+
+    def has_add_permission(self, request):
+        return False
+
+
+for _model in (Department, WorkspaceRole, TeamRoom, Note):
+    admin.site.register(_model, type(f"{_model.__name__}Admin", (NoAddAdmin,), {}))
 
 
 @admin.register(Membership)
-class MembershipAdmin(admin.ModelAdmin):
+class MembershipAdmin(NoAddAdmin):
     list_display = ("display_name", "username", "workspace", "role", "department", "status", "strikes")
     list_filter = ("status", "role")
     search_fields = ("display_name", "username", "user__email", "workspace__name")
@@ -37,7 +49,7 @@ class MembershipAdmin(admin.ModelAdmin):
 
 
 @admin.register(Workspace)
-class WorkspaceAdmin(admin.ModelAdmin):
+class WorkspaceAdmin(NoAddAdmin):
     list_display = ("name", "kind", "plan", "people", "documents", "is_protected", "created_at")
     list_filter = ("kind", "plan", "is_protected")
     search_fields = ("name", "company_code")
@@ -90,8 +102,10 @@ class AnnouncementAdmin(admin.ModelAdmin):
 
 
 @admin.register(WorkspaceDocument)
-class WorkspaceDocumentAdmin(admin.ModelAdmin):
-    list_display = ("title", "owner_label", "department", "access_mode", "created_at")
+class WorkspaceDocumentAdmin(NoAddAdmin):
+    list_display = ("title", "workspace", "owner_label", "department", "access_mode", "created_at")
+    list_filter = ("access_mode",)
+    search_fields = ("title", "owner_label", "workspace__name")
     readonly_fields = ("sha256", "size_bytes", "mime_type")
 
 
@@ -124,10 +138,82 @@ class FormTemplateAdmin(admin.ModelAdmin):
 # Every other table is listed so nothing is hidden from the dashboard. Login tokens are left out on purpose.
 for model in apps.get_app_config("workspace").get_models():
     if not admin.site.is_registered(model) and model.__name__ not in {"RefreshToken", "PasswordResetToken", "StoredFile"}:
-        admin.site.register(model)
+        admin.site.register(model, type(f"{model.__name__}Admin", (NoAddAdmin,), {}))
 
 
-def dashboard_context():
+# What each table is, in plain words, and what happens when you open, add or delete in it.
+# (label, description, what deleting does or a warning). Models listed here appear on the dashboard in this order.
+SECTIONS = [
+    ("Customers", "Who is using the product.", [
+        ("workspace.workspace", "Every company and solo account. Open one to change its plan, limits or letterhead, or to protect it.", "Delete wipes the workspace with all its people, accounts, documents, chats and logs."),
+        ("workspace.membership", "Each person's place in a workspace: role, department and status. Open one to move, freeze or restore someone.", "Delete removes the person from that workspace."),
+        ("workspace.workspacerole", "The roles inside each workspace (Owner, Admin, Manager and so on) and what each may do.", "Change with care: it changes what everyone in that role can do."),
+        ("workspace.department", "Departments inside each workspace.", "Delete is blocked while people still belong to it."),
+        ("workspace.invite", "Invitation links sent by workspace admins, used or still open.", "Delete cancels an open invitation."),
+    ]),
+    ("Documents", "What people uploaded and who can read it.", [
+        ("workspace.workspacedocument", "Uploaded files with their owner, department and access settings.", "Delete removes the file, its search text and its versions."),
+        ("workspace.documentversion", "Earlier copies of a document after it was replaced.", "Delete removes that old copy only."),
+        ("workspace.documentchunk", "The small text pieces the assistant searches. Made automatically on upload.", "Delete makes that document unsearchable until it is uploaded again."),
+        ("workspace.documentshare", "Documents shared between companies by company code.", "Delete stops the share."),
+        ("workspace.note", "Private notes people keep in their workspace.", "Delete removes the note."),
+        ("workspace.announcement", "Notices posted to a whole workspace.", "Delete removes the notice."),
+    ]),
+    ("AI and chat", "Conversations with the assistant and in team rooms.", [
+        ("workspace.aithread", "Assistant conversations, one per chat.", "Delete removes the chat and all its messages."),
+        ("workspace.aimessage", "The questions and answers inside those chats.", "Delete removes that message."),
+        ("workspace.teamroom", "Team chat rooms.", "Delete removes the room and its messages."),
+        ("workspace.teammessage", "Messages written in team rooms.", "Delete removes that message."),
+        ("workspace.meeting", "Meetings the room assistant booked.", "Delete removes the booking."),
+        ("workspace.roomtyping", "Short-lived 'is typing' markers. Safe to ignore.", "Nothing to manage here."),
+    ]),
+    ("Letters and forms", "Wording saved by companies.", [
+        ("workspace.formtemplate", "Letter and form templates written by each company, with their blanks.", "Delete removes the template. Letters already written are not changed."),
+    ]),
+    ("Logs and attendance", "The record of what happened.", [
+        ("workspace.auditevent", "The tamper-evident history of sign-ins, uploads, questions, shares and refusals. View only.", "Cannot be edited or deleted here. It goes only when its workspace is wiped."),
+        ("workspace.attendancerecord", "Daily check-in and check-out times.", "Delete removes that day's record."),
+        ("workspace.attendanceevaluation", "Monthly absence checks that give strikes.", "Delete removes that month's result."),
+    ]),
+    ("Access to this dashboard", "Logins and what they may do.", [
+        ("accounts.user", "Every login: workspace people and staff. Tick Staff status to let someone open this dashboard, Superuser to let them do everything.", "Delete removes the login and the person's place in their workspace."),
+        ("auth.group", "Named sets of permissions for limited staff, for example a Support group that can view but not delete.", "Delete removes the group; people in it lose those permissions."),
+    ]),
+    ("Website", "Leftovers from the public site.", [
+        ("site_pages.earlyaccessrequest", "Early-access sign-ups. The form was removed from the website, so this is no longer used.", "Safe to delete everything here."),
+    ]),
+]
+LABELS = {"workspace.formtemplate": "Company templates", "workspace.membership": "People", "workspace.aithread": "AI chats", "workspace.aimessage": "AI messages",
+          "workspace.roomtyping": "Typing markers", "workspace.workspacedocument": "Documents", "workspace.workspacerole": "Roles", "workspace.documentchunk": "Search text"}
+
+
+def dashboard_sections(request):
+    from django.urls import reverse
+
+    sections = []
+    for title, blurb, items in SECTIONS:
+        rows = []
+        for label, description, warning in items:
+            model = apps.get_model(label)
+            model_admin = admin.site._registry.get(model)
+            if model_admin is None:
+                continue
+            perms = model_admin.get_model_perms(request)
+            if not perms.get("view") and not perms.get("change"):
+                continue
+            app, name = model._meta.app_label, model._meta.model_name
+            rows.append({
+                "name": LABELS.get(label, model._meta.verbose_name_plural.capitalize()), "description": description, "warning": warning,
+                "count": model._default_manager.count(), "url": reverse(f"admin:{app}_{name}_changelist"),
+                "add_url": reverse(f"admin:{app}_{name}_add") if perms.get("add") else "",
+                "open_label": "Open" if perms.get("change") else "View",
+            })
+        if rows:
+            sections.append({"title": title, "blurb": blurb, "rows": rows})
+    return sections
+
+
+def dashboard_context(request):
     from accounts.models import User
     from .plans import PLANS
 
@@ -149,6 +235,7 @@ def dashboard_context():
         "cards": [{"label": label, "value": value} for label, value in cards],
         "plans": [{"label": f"{plan['label']} (PKR {plan['price_pkr']:,})", "count": plan_counts.get(key, 0)} for key, plan in PLANS.items()],
         "recent": Workspace.objects.order_by("-created_at")[:6],
+        "sections": dashboard_sections(request),
     }
 
 
@@ -156,7 +243,7 @@ _original_index = admin.site.index
 
 
 def _index(request, extra_context=None):
-    return _original_index(request, {**(extra_context or {}), "dashboard": dashboard_context()})
+    return _original_index(request, {**(extra_context or {}), "dashboard": dashboard_context(request)})
 
 
 admin.site.index = _index

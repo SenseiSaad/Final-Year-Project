@@ -7,9 +7,9 @@ from workspace import forms, providers
 HEADERS = {"HTTP_X_REQUESTED_WITH": "docutrust"}
 
 
-def sign_up(email="forms@example.com"):
+def sign_up(email="forms"):
     client = Client()
-    payload = {"email": email, "password": "Forms-Test-1234", "display_name": "Forms Tester", "account_type": "organization",
+    payload = {"username": email, "password": "Forms-Test-1234", "display_name": "Forms Tester", "account_type": "organization",
                "workspace_name": "Forms Co", "designation": "HR Lead"}
     assert client.post("/api/workspace/auth/signup/", payload, content_type="application/json", **HEADERS).status_code == 201
     return client
@@ -50,7 +50,7 @@ def test_generate_reports_blanks_and_letterhead():
 
 @pytest.mark.django_db
 def test_company_template_lifecycle_and_validation():
-    client = sign_up("custom@example.com")
+    client = sign_up("customer")
     good = {"name": "Site visit pass", "group": "Admin", "body": "Date: {date}\n\nThis pass lets {visitor_name} visit {site} on {visit_date}.\n\n{name}, {designation}"}
     created = post(client, "/api/workspace/forms/custom/", good)
     assert created.status_code == 201
@@ -66,7 +66,7 @@ def test_company_template_lifecycle_and_validation():
 
 @pytest.mark.django_db
 def test_members_cannot_manage_company_templates():
-    owner = sign_up("owner-forms@example.com")
+    owner = sign_up("owner-forms")
     boot = owner.get("/api/workspace/bootstrap/", **HEADERS).json()
     assert boot  # owner can
     assert post(owner, "/api/workspace/forms/custom/", {"name": "x", "body": "Dear {recipient}, please see the attached document."}).status_code == 201
@@ -84,6 +84,6 @@ def test_roman_urdu_falls_back_when_a_number_changes(monkeypatch):
 
 @pytest.mark.django_db
 def test_roman_urdu_request_without_a_model_returns_english_with_a_note():
-    client = sign_up("urdu@example.com")
+    client = sign_up("urdu-user")
     result = post(client, "/api/workspace/forms/generate/", {"template": "resignation", "language": "ur", "values": {"last_day": "31 December 2026"}}).json()
     assert result["language"] == "en" and "English" in result["language_note"]

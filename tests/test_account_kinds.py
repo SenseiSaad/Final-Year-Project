@@ -8,9 +8,9 @@ TEAM_URLS = ["/api/workspace/rooms/", "/api/workspace/announcements/", "/api/wor
 
 def sign_up(kind, email):
     client = Client()
-    payload = {"email": email, "password": "Kind-Test-1234", "display_name": "Kind Test", "account_type": kind}
+    payload = {"username": email.split("@")[0], "password": "Kind-Test-1234", "display_name": "Kind Test", "account_type": kind}
     if kind == "organization":
-        payload.update(workspace_name="Kind Test Co", designation="Founder")
+        payload.update(workspace_name="Kind Test Co", designation="Founder", company_slug="kind-test-co")
     response = client.post("/api/workspace/auth/signup/", payload, content_type="application/json", **HEADERS)
     assert response.status_code == 201, response.content
     return client
@@ -22,7 +22,7 @@ def test_solo_account_cannot_use_team_features():
     for url in TEAM_URLS:
         assert client.get(url, **HEADERS).status_code == 404, url
     assert client.post("/api/workspace/rooms/", {"name": "x"}, content_type="application/json", **HEADERS).status_code == 404
-    assert client.post("/api/workspace/members/", {"email": "a@b.co"}, content_type="application/json", **HEADERS).status_code == 404
+    assert client.post("/api/workspace/members/", {"username": "abc-user"}, content_type="application/json", **HEADERS).status_code == 404
     boot = client.get("/api/workspace/bootstrap/", **HEADERS).json()
     assert boot["workspace"]["kind"] == "solo"
     # What a solo account does use still works
@@ -41,10 +41,10 @@ def test_organization_account_keeps_team_features():
 @pytest.mark.django_db
 def test_typing_shows_to_others_not_to_yourself():
     owner = sign_up("organization", "typing-owner@example.com")
-    made = owner.post("/api/workspace/members/", {"email": "typing-mate@example.com", "role": "member", "display_name": "Mate Typist"}, content_type="application/json", **HEADERS)
+    made = owner.post("/api/workspace/members/", {"username": "typing-mate", "role": "member", "display_name": "Mate Typist"}, content_type="application/json", **HEADERS)
     assert made.status_code == 201, made.content
     mate = Client()
-    login = mate.post("/api/workspace/auth/login/", {"email": "typing-mate@example.com", "password": made.json()["temp_password"]}, content_type="application/json", **HEADERS)
+    login = mate.post("/api/workspace/auth/login/", {"username": "typing-mate@kind-test-co", "password": made.json()["temp_password"]}, content_type="application/json", **HEADERS)
     assert login.status_code == 200
     temp = made.json()["temp_password"]
     changed = mate.post("/api/workspace/auth/change-password/", {"current": temp, "password": "Typing-Mate-1234"}, content_type="application/json", **HEADERS)

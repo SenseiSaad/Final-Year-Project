@@ -91,7 +91,7 @@ function Profile({ account, onSaved }: { account: Account; onSaved: (account: Ac
           <Field htmlFor="acc-name" label="Name">
             <Input id="acc-name" value={form.display_name} onChange={set("display_name")} autoComplete="name" />
           </Field>
-          <Field htmlFor="acc-email" label="Email">
+          <Field htmlFor="acc-email" label="Contact email" hint="Not used to sign in">
             <Input id="acc-email" type="email" value={form.email} onChange={set("email")} autoComplete="email" />
           </Field>
           <Field htmlFor="acc-phone" label="Phone">

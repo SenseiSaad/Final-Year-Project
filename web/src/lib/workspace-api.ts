@@ -268,7 +268,7 @@ export type Bootstrap = {
   permission_catalog: { key: string; label: string; description: string }[];
   models: ModelCatalog;
   limits: { max_upload_bytes: number; extensions: string[] };
-  workspace: { id: number; name: string; code: string | null; kind: "solo" | "organization" };
+  workspace: { id: number; name: string; code: string | null; kind: "solo" | "organization"; domain: string };
 };
 export type DocumentItem = {
   id: number;
@@ -466,7 +466,7 @@ export async function downloadFromApi(path: string, filename: string, persona: s
 
 export type Invite = {
   id: number;
-  email: string;
+  username: string;
   role: { code: string; name: string };
   department: { id: number; name: string } | null;
   state: "pending" | "used" | "revoked" | "expired";

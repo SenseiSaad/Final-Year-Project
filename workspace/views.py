@@ -22,7 +22,7 @@ from django.views.decorators.http import require_http_methods
 
 from . import access, authn
 from .hierarchy import can_view_member, subordinate_ids
-from . import extras, forms, meetings, moderation, providers, roomai, router, services, shares, usage
+from . import extras, forms, identity, meetings, moderation, providers, roomai, router, services, shares, usage
 from .audit import ORIGIN, append_audit, describe_device, people_summary, verify_chain
 from . import abuse
 from .models import (
@@ -374,7 +374,7 @@ def bootstrap(request, actor):
             "max_upload_bytes": services.max_upload_bytes(),
             "extensions": sorted(ALLOWED_EXTENSIONS),
         },
-        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name, "code": actor.persona.workspace.company_code, "kind": actor.persona.workspace.kind},
+        "workspace": {"id": actor.workspace_id, "name": actor.persona.workspace.name, "code": actor.persona.workspace.company_code, "kind": actor.persona.workspace.kind, "domain": identity.domain(actor.persona.workspace)},
     }
 
 

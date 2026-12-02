@@ -18,11 +18,11 @@ def limits_on(monkeypatch):
     cache.clear()
 
 
-def org(email="abuse-owner@example.com"):
+def org(email="abuse-owner"):
     client = Client()
     response = client.post(
         "/api/workspace/auth/signup/",
-        {"email": email, "password": "Abuse-Test-1234", "display_name": "Abuse Owner", "account_type": "organization", "workspace_name": "Abuse Co", "designation": "Founder"},
+        {"username": email, "password": "Abuse-Test-1234", "display_name": "Abuse Owner", "account_type": "organization", "workspace_name": "Abuse Co", "designation": "Founder"},
         content_type="application/json", **HEADERS,
     )
     assert response.status_code == 201, response.content
@@ -114,7 +114,7 @@ def test_the_daily_cloud_budget_stops_a_member():
 def test_the_plan_caps_how_many_people_join():
     client, _room = org()
     made = [
-        client.post("/api/workspace/members/", {"email": f"cap{i}@example.com", "role": "member", "display_name": f"Cap {i}"}, content_type="application/json", **HEADERS).status_code
+        client.post("/api/workspace/members/", {"username": f"cap{i}", "role": "member", "display_name": f"Cap {i}"}, content_type="application/json", **HEADERS).status_code
         for i in range(3)
     ]
     assert made == [201, 201, 403]  # Free allows 3 people including the Owner
@@ -147,7 +147,7 @@ def test_one_person_cannot_fill_the_workspace(monkeypatch):
 
     monkeypatch.delenv("DOCUTRUST_LIMIT_DOCUMENTS_PER_MEMBER", raising=False)
     monkeypatch.setenv("DOCUTRUST_RATE_LIMITS", "off")
-    client, _room = org("cap-docs@example.com")
+    client, _room = org("cap-docs")
     from workspace.models import Workspace
 
     Workspace.objects.update(limit_documents=100)

@@ -144,7 +144,7 @@ def test_audit_events_record_where_the_request_came_from():
     client = Client(REMOTE_ADDR="203.0.113.50", HTTP_USER_AGENT="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15")
     response = client.post(
         "/api/workspace/auth/signup/",
-        {"email": "where@example.com", "password": "Where-Test-1234", "display_name": "Where Test", "account_type": "solo"},
+        {"username": "where-test", "password": "Where-Test-1234", "display_name": "Where Test", "account_type": "solo"},
         content_type="application/json", HTTP_X_REQUESTED_WITH="docutrust",
     )
     assert response.status_code == 201
@@ -176,13 +176,13 @@ def test_admin_can_wipe_a_workspace_and_its_accounts(client):
     from accounts.models import User
 
     visitor = Client()
-    payload = {"email": "wipe-me@example.com", "password": "Wipe-Me-Test-1234", "display_name": "Wipe Me", "account_type": "solo"}
+    payload = {"username": "wipe-me", "password": "Wipe-Me-Test-1234", "display_name": "Wipe Me", "account_type": "solo"}
     assert visitor.post("/api/workspace/auth/signup/", payload, content_type="application/json", HTTP_X_REQUESTED_WITH="docutrust").status_code == 201
-    workspace = Workspace.objects.get(memberships__user__email="wipe-me@example.com")
+    workspace = Workspace.objects.get(memberships__user__username="wipe-me@solo.vercel.app")
     User.objects.create_superuser("wiper", "wiper@example.com", "Wiper-Admin-Test-1")
     assert client.login(username="wiper", password="Wiper-Admin-Test-1")
     url = f"/admin/workspace/workspace/{workspace.pk}/delete/"
     assert client.get(url).status_code == 200
     assert client.post(url, {"post": "yes"}).status_code == 302
     assert not Workspace.objects.filter(pk=workspace.pk).exists()
-    assert not User.objects.filter(email="wipe-me@example.com").exists()
+    assert not User.objects.filter(username="wipe-me@solo.vercel.app").exists()

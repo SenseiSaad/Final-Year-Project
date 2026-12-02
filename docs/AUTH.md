@@ -4,7 +4,7 @@ Written for future AI sessions. Code checks permissions, never role names. The o
 
 ## Model
 - `Workspace` > `Membership(user, workspace, role, department, status)`. One user has one membership. A solo user is a workspace with one Owner.
-- Sign-up always creates a NEW workspace with the signer as Owner. Nobody self-joins. `account_type` is `solo` (name, email, password) or `organization` (adds required organization name and role, optional `website` and `expected_size`); stored on `Workspace.kind/website/expected_size` and the owner's `Membership.designation`.
+- Sign-up always creates a NEW workspace with the signer as Owner. Nobody self-joins. `account_type` is `solo` (name, `username`, password) or `organization` (adds required organization name, `company_slug` and role, optional `website` and `expected_size`); stored on `Workspace.kind/website/expected_size` and the owner's `Membership.designation`.
 - Join only by invite (`Invite`, single use, hashed, 72 h, fixed role) or an admin-created account (temporary password, `User.must_change_password`).
 - Every workspace row has `workspace`; `views.ws(Model)` and `policies.document_queryset(actor)` filter by it FIRST, then `AccessScope` applies.
 - Audit: one SHA-256 chain per workspace (`AuditEvent.workspace`); `workspace_id=None` is the platform chain.
@@ -31,7 +31,8 @@ Written for future AI sessions. Code checks permissions, never role names. The o
 - Cookies `dt_access` (signed, 15 min, ends on password change) and `dt_refresh` (14 d, path `/api/workspace/auth/`), HttpOnly, SameSite=Lax, Secure when `DEBUG=0`.
 - Refresh tokens are stored hashed and rotate on use. Reusing a rotated token revokes its whole family.
 - CSRF: every unsafe request needs `X-Requested-With: docutrust`. CORS allows credentials only for configured origins.
-- Login: same 401 for wrong email or password; 5 failures per email and IP, 40 per IP, in 15 min, then 429 (Django cache).
+- Sign-in names: everyone signs in as `username@company.vercel.app` (`workspace/identity.py`). The company part is the workspace `slug`, unique across the platform and chosen at sign-up (defaults from the organization name). Solo accounts use `username@solo.vercel.app`. Invites and admin-created accounts take a `username` and get the workspace's domain. The name is stored in `User.username` and `User.email`; real email addresses and verification come later. Login accepts `name@company` with or without `.vercel.app`.
+- Login: same 401 for wrong username or password; 5 failures per email and IP, 40 per IP, in 15 min, then 429 (Django cache).
 - Passwords: Django hashers, min 10 chars, common-password check. Reset tokens: hashed, single use, 1 h.
 - Deactivation is checked on every request, so it takes effect at once.
 
@@ -56,5 +57,5 @@ Written for future AI sessions. Code checks permissions, never role names. The o
 
 ## Known gaps
 - Old pytest files in `tests/` still assume demo personas.
-- Unknown-email login failures write one workspace-less audit row (email hash only).
+- Unknown-username login failures write one workspace-less audit row (email hash only).
 - No email verification on sign-up; no 2FA; no per-workspace rate limit.

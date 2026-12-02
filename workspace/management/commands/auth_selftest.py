@@ -87,18 +87,30 @@ class Command(BaseCommand):
         self.report(run)
 
     # ------------------------------------------------------------ setup helpers
-    def signup(self, run, email, name, workspace, kind="organization"):
+    ids = {}
+
+    def E(self, local):
+        """The sign-in name a test person ended up with (username@company.vercel.app)."""
+        return self.ids.get(local) or f"{TAG}{local}@zztest-nobody.vercel.app"
+
+    def signup(self, run, email, name, workspace, kind="organization", slug=None):
+        local = email.split("@")[0]
         c = Client()
-        payload = {"email": TAG + email, "password": PW, "display_name": name, "workspace_name": TAG + workspace}
+        payload = {"username": TAG + local, "password": PW, "display_name": name, "workspace_name": TAG + workspace, "account_type": kind}
         if kind == "organization":
-            payload.update(account_type="organization", designation="Founder")
+            slug = slug or "zztest-" + re.sub(r"[^a-z0-9]+", "-", workspace.lower()).strip("-")
+            payload.update(designation="Founder", company_slug=slug)
         status, data = run.call(c, "post", "auth/signup/", payload)
+        if status == 201:
+            self.ids[local] = f"{TAG}{local}@{slug or 'solo'}.vercel.app"
         return c, status
 
     def invite_join(self, run, owner, email, role, department=None, name="Invited"):
-        status, data = run.call(owner, "post", "invites/", {"email": TAG + email, "role": role, "department_id": department})
+        local = email.split("@")[0]
+        status, data = run.call(owner, "post", "invites/", {"username": TAG + local, "role": role, "department_id": department})
         if status != 201:
             return None, None, status
+        self.ids[local] = data["invite"]["username"]
         token = data["invite_url"].split("token=")[1]
         run.secrets.add(token)
         c = Client()
@@ -106,13 +118,15 @@ class Command(BaseCommand):
         return c, token, status
 
     def created_join(self, run, admin, email, role, department=None, name="Created"):
-        status, data = run.call(admin, "post", "members/", {"email": TAG + email, "role": role, "department_id": department, "display_name": name})
+        local = email.split("@")[0]
+        status, data = run.call(admin, "post", "members/", {"username": TAG + local, "role": role, "department_id": department, "display_name": name})
         if status != 201:
             return None, None, status
+        self.ids[local] = data["member"]["email"]
         temp = data["temp_password"]
         run.secrets.add(temp)
         c = Client()
-        s1, _ = run.call(c, "post", "auth/login/", {"email": TAG + email, "password": temp})
+        s1, _ = run.call(c, "post", "auth/login/", {"username": self.ids[local], "password": temp})
         return c, temp, (s1, data["member"]["id"])
 
     def upload(self, run, client, title, text, **fields):
@@ -139,15 +153,17 @@ class Command(BaseCommand):
         os.environ["DOCUTRUST_RATE_LIMITS"] = "off"  # it acts faster than any person; rate limits have their own tests
         os.environ.setdefault("DOCUTRUST_LIMIT_MEMBERS", "500")
         os.environ.setdefault("DOCUTRUST_LIMIT_DOCUMENTS_PER_MEMBER", "500")
+        self.ids = {}
         owner, s = self.signup(run, "owner_a@example.com", "Owner A", "A")
         ck("sign-up creates a workspace and signs the owner in", s == 201 and run.call(owner, "get", "auth/me/")[1]["user"]["role"]["code"] == "owner")
-        ck("second sign-up with the same email is refused", self.signup(run, "owner_a@example.com", "Dup", "A2")[1] == 409)
+        ck("second sign-up with the same company address is refused", self.signup(run, "dup@example.com", "Dup", "A2", slug="zztest-a")[1] == 409)
+        ck("the same username in the same company is refused", self.signup(run, "owner_a@example.com", "Dup", "A", slug="zztest-a")[1] == 409)
         solo_client, _s = self.signup(run, "solo_a@example.com", "Solo A", "SoloA", kind="solo")
         _, solo = run.call(solo_client, "get", "auth/me/")
         ck("a solo sign-up is a solo workspace", solo["workspace"]["kind"] == "solo")
         ck("a solo account cannot open team rooms or announcements", all(run.call(solo_client, "get", p)[0] == 404 for p in ("rooms/", "announcements/", "attendance/", "invites/")))
         ck("an organization account can", all(run.call(owner, "get", p)[0] == 200 for p in ("rooms/", "announcements/")))
-        org = {"email": TAG + "org_a@example.com", "password": PW, "display_name": "Org A", "account_type": "organization",
+        org = {"username": TAG + "org_a", "company_slug": "zztest-orgco", "password": PW, "display_name": "Org A", "account_type": "organization",
                "workspace_name": TAG + "OrgCo", "designation": "Head of Operations", "website": "orgco.example.com", "expected_size": "25"}
         oc = Client()
         st, data = run.call(oc, "post", "auth/signup/", org)
@@ -156,9 +172,9 @@ class Command(BaseCommand):
         w = _W.objects.get(name=TAG + "OrgCo")
         ck("organization details are saved", w.website == "https://orgco.example.com" and w.expected_size == 25 and _M.objects.get(workspace=w).designation == "Head of Operations")
         for label, change in [("a role", {"designation": ""}), ("an organization name", {"workspace_name": ""}), ("a valid website", {"website": "not a site"}), ("a sensible size", {"expected_size": "-3"}), ("a whole-number size", {"expected_size": "many"})]:
-            st, _ = run.call(Client(), "post", "auth/signup/", {**org, "email": TAG + "org_bad@example.com", **change})
+            st, _ = run.call(Client(), "post", "auth/signup/", {**org, "username": TAG + "org_bad", **change})
             ck(f"organization sign-up needs {label}", st == 400)
-        st, _ = run.call(Client(), "post", "auth/signup/", {**org, "email": TAG + "org_opt@example.com", "workspace_name": TAG + "OrgOpt", "website": "", "expected_size": ""})
+        st, _ = run.call(Client(), "post", "auth/signup/", {**org, "username": TAG + "org_opt", "company_slug": "zztest-orgopt", "workspace_name": TAG + "OrgOpt", "website": "", "expected_size": ""})
         ck("website and size are optional", st == 201)
         ck("unauthenticated request gets 401", run.call(Client(), "get", "documents/")[0] == 401)
         ck("signed-in POST without the CSRF header is refused", owner.post(API + "departments/", json.dumps({"name": "x"}), content_type="application/json").status_code == 401)
@@ -179,8 +195,8 @@ class Command(BaseCommand):
         fin_m, _, _ = self.invite_join(run, owner, "fin@example.com", "member", fin_id, "Finance Member")
         viewer, _, _ = self.invite_join(run, owner, "viewer@example.com", "viewer", sales_id, "Viewer")
         ids = {m["email"]: m["id"] for m in run.call(owner, "get", "members/")[1]["members"]}
-        viewer_id, sales_mid, fin_mid = ids[TAG + "viewer@example.com"], ids[TAG + "sales@example.com"], ids[TAG + "fin@example.com"]
-        owner_id, admin_id = ids[TAG + "owner_a@example.com"], ids[TAG + "admin@example.com"]
+        viewer_id, sales_mid, fin_mid = ids[self.E("viewer")], ids[self.E("sales")], ids[self.E("fin")]
+        owner_id, admin_id = ids[self.E("owner_a")], ids[self.E("admin")]
 
         owner_b, _ = self.signup(run, "owner_b@example.com", "Owner B", "B")
         member_b, _, _ = self.invite_join(run, owner_b, "member_b@example.com", "member", None, "Member B")
@@ -308,7 +324,7 @@ class Command(BaseCommand):
         ck("a meeting request in chat saves a meeting", s == 200 and m is not None and "Meeting scheduled" in reply)
         ck("the meeting has the right time and person", m is not None and m.starts_at.astimezone(meetings_tz()).hour == 15 and [p["name"] for p in m.participants] == ["Member B"])
         ck("the meeting is recorded as simulated without Google Calendar", m is not None and m.calendar_status == "simulated" and "not connected" in reply)
-        ck("confirmation emails go to the people involved", any(TAG + "member_b@example.com" in x.to for x in _mail.outbox))
+        ck("confirmation emails go to the people involved", any(self.E("member_b") in x.to for x in _mail.outbox))
         ck("the meeting is written to the audit log", AuditEvent.objects.filter(workspace=wb, event_type="meeting.create").exists())
         before = Meeting.objects.filter(workspace=wb).count()
         s, d = say(owner_b, "Schedule a meeting with Member B")
@@ -351,7 +367,7 @@ class Command(BaseCommand):
         ck("edits are audited with who edited whose message but not the text", edits.count() == 2 and any(e.details["by_other"] for e in edits) and "review" not in json.dumps([e.details for e in edits]))
         # Attendance strikes and freezing
         from datetime import datetime as _dt, timezone as _tzm
-        mb = Membership.objects.get(workspace=wb, email=TAG + "member_b@example.com")
+        mb = Membership.objects.get(workspace=wb, email=self.E("member_b"))
         Membership.objects.filter(pk=mb.pk).update(created_at=_dt(2026, 1, 1, tzinfo=_tzm.utc))
         ck("a member cannot run the monthly evaluation", run.call(member_b, "post", "attendance/evaluate/", {"month": "2026-03"})[0] == 403)
         s, d = run.call(owner_b, "post", "attendance/evaluate/", {"month": "2026-03"})
@@ -367,12 +383,12 @@ class Command(BaseCommand):
         row = next(r for r in d["results"] if r["id"] == mb.pk)
         ck("the third strike freezes the account", row["frozen"] is True and Membership.objects.get(pk=mb.pk).status == "frozen")
         ck("a frozen member's open session stops working", run.call(member_b, "get", "documents/")[0] == 401)
-        s, d = run.call(Client(), "post", "auth/login/", {"email": TAG + "member_b@example.com", "password": PW})
+        s, d = run.call(Client(), "post", "auth/login/", {"username": self.E("member_b"), "password": PW})
         ck("a frozen member is told why when signing in", s == 403 and "frozen" in d["error"])
         s, d = run.call(owner_b, "post", f"members/{mb.pk}/reactivate/", {})
         mb.refresh_from_db()
         ck("an admin can restore a frozen account and the strikes reset", s == 200 and mb.status == "active" and mb.strikes == 0)
-        s, d = run.call(Client(), "post", "auth/login/", {"email": TAG + "member_b@example.com", "password": PW})
+        s, d = run.call(Client(), "post", "auth/login/", {"username": self.E("member_b"), "password": PW})
         ck("a restored member can sign in again", s == 200)
         ck("the freeze and strikes are audited", AuditEvent.objects.filter(workspace=wb, event_type__in=["attendance.strike", "member.freeze"]).count() >= 4)
         qr = owner_b.get(API + "attendance/qr/", **H)
@@ -426,14 +442,14 @@ class Command(BaseCommand):
         import datetime as _d
         from workspace.models import DocumentShare
         share_url = f"documents/{doc_id}/shares/"
-        ck("someone without ownership cannot share a document", run.call(member_b, "post", share_url, {"email": TAG + "owner_b@example.com"})[0] in (403, 404))
-        ck("sharing with an unknown email is refused", run.call(owner, "post", share_url, {"email": TAG + "nobody@example.com"})[0] == 400)
-        ck("sharing with someone in the same workspace is refused", run.call(owner, "post", share_url, {"email": TAG + "owner_a@example.com"})[0] == 400)
-        ck("a past expiry date is refused", run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": "2020-01-01"})[0] == 400)
-        s, d = run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": (_d.date.today() + _d.timedelta(days=30)).isoformat()})
+        ck("someone without ownership cannot share a document", run.call(member_b, "post", share_url, {"email": self.E("owner_b")})[0] in (403, 404))
+        ck("sharing with an unknown email is refused", run.call(owner, "post", share_url, {"email": self.E("nobody")})[0] == 400)
+        ck("sharing with someone in the same workspace is refused", run.call(owner, "post", share_url, {"email": self.E("owner_a")})[0] == 400)
+        ck("a past expiry date is refused", run.call(owner, "post", share_url, {"email": self.E("owner_b"), "expires_at": "2020-01-01"})[0] == 400)
+        s, d = run.call(owner, "post", share_url, {"email": self.E("owner_b"), "expires_at": (_d.date.today() + _d.timedelta(days=30)).isoformat()})
         share_id = d.get("share", {}).get("id")
         ck("an owner shares a document with a person in another company", s == 201 and d["share"]["company"] == TAG + "B")
-        ck("sharing twice with the same person is refused", run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com"})[0] == 409)
+        ck("sharing twice with the same person is refused", run.call(owner, "post", share_url, {"email": self.E("owner_b")})[0] == 409)
         s, d = run.call(owner_b, "get", "shared/")
         ck("the recipient sees it under Shared with me", s == 200 and [x["id"] for x in d["documents"]] == [doc_id])
         ck("the recipient can download the shared file", owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 200)
@@ -455,7 +471,7 @@ class Command(BaseCommand):
         with mock.patch.object(_providers, "stream_answer", lambda *a, **k: iter(["ok"])), mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
             _, ev = stream(owner_b, "zebrafruit")
         ck("chat no longer cites a revoked share", not any(x["title"] == "zz_test_everyone" for x in next((d for n, d in ev if n == "start"), {}).get("sources", [])))
-        s, d = run.call(owner, "post", share_url, {"email": TAG + "owner_b@example.com", "expires_at": (_d.date.today() + _d.timedelta(days=1)).isoformat()})
+        s, d = run.call(owner, "post", share_url, {"email": self.E("owner_b"), "expires_at": (_d.date.today() + _d.timedelta(days=1)).isoformat()})
         DocumentShare.objects.filter(pk=d["share"]["id"]).update(expires_at=_d.datetime.now(_d.timezone.utc) - _d.timedelta(hours=1))
         ck("an expired share stops working", run.call(owner_b, "get", "shared/")[1]["documents"] == [] and owner_b.get(API + f"shared/{doc_id}/file/", **H).status_code == 404)
         # Sharing with a company by its code
@@ -463,12 +479,12 @@ class Command(BaseCommand):
         ck("every workspace has its own company code", wb.company_code and wb.company_code != Workspace.objects.get(name=TAG + "A").company_code)
         ck("an unknown company code is refused", run.call(owner, "post", share_url, {"company_code": "DT-NOPE00"})[0] == 400)
         ck("a company cannot share to its own code", run.call(owner, "post", share_url, {"company_code": Workspace.objects.get(name=TAG + "A").company_code})[0] == 400)
-        ck("a code with the wrong person's email is refused", run.call(owner, "post", share_url, {"company_code": wb.company_code, "email": TAG + "owner_a@example.com"})[0] == 400)
+        ck("a code with the wrong person's email is refused", run.call(owner, "post", share_url, {"company_code": wb.company_code, "email": self.E("owner_a")})[0] == 400)
         s, d = run.call(owner, "post", share_url, {"company_code": wb.company_code.lower()})
         ck("a company code alone shares with that company's Owner", s == 201 and d["share"]["company_code"] == wb.company_code and d["share"]["recipient"] == "Owner B")
         ck("the Owner of that company sees it", doc_id in {x["id"] for x in run.call(owner_b, "get", "shared/")[1]["documents"]})
         run.call(owner, "delete", f"documents/{doc_id}/shares/{d['share']['id']}/")
-        s, d = run.call(owner, "post", share_url, {"company_code": wb.company_code, "email": TAG + "member_b@example.com"})
+        s, d = run.call(owner, "post", share_url, {"company_code": wb.company_code, "email": self.E("member_b")})
         ck("a code with a person's email shares with that person", s == 201 and d["share"]["recipient"] != "Owner B")
         run.call(owner, "delete", f"documents/{doc_id}/shares/{d['share']['id']}/")
         # The room meeting assistant
@@ -485,7 +501,7 @@ class Command(BaseCommand):
         ck("an agreement books the meeting", booked is not None and booked.starts_at.astimezone(meetings_tz()).hour == 15)
         ck("both people are on it", booked is not None and len(booked.participants) == 2)
         ck("the room is told what happened", TeamMessage.objects.filter(room_id=plan_room_id, sender=None, content__startswith="Meeting scheduled").exists())
-        ck("confirmation emails were sent to the people", any(TAG + "member_b@example.com" in x.to for x in _mail.outbox) and any(TAG + "owner_b@example.com" in x.to for x in _mail.outbox))
+        ck("confirmation emails were sent to the people", any(self.E("member_b") in x.to for x in _mail.outbox) and any(self.E("owner_b") in x.to for x in _mail.outbox))
         ck("the booking is audited without the message text", AuditEvent.objects.filter(workspace=wb, event_type="meeting.auto_create").exists())
         post(owner_b, "ok great")
         ck("more agreement does not book it twice", Meeting.objects.filter(room_id=plan_room_id, cancelled_at=None).count() == 1)
@@ -543,7 +559,7 @@ class Command(BaseCommand):
         s, d = run.call(_c, "delete", "settings/", {"confirm_name": TAG + "Del", "password": PW})
         ck("the owner can delete the workspace after confirming", s == 200 and d.get("deleted") is True and not Workspace.objects.filter(name=TAG + "Del").exists())
         ck("the deleted owner's session no longer works", run.call(_c, "get", "auth/me/")[0] == 401)
-        ck("the deleted owner's account is gone", not Membership.objects.filter(email=TAG + "owner_del@example.com").exists())
+        ck("the deleted owner's account is gone", not Membership.objects.filter(email=self.E("owner_del")).exists())
         # Re-indexing
         doc_b = WorkspaceDocument.objects.filter(workspace=wb).first()
         s, d = run.call(owner_b, "get", f"documents/{doc_b.pk}/")
@@ -571,13 +587,13 @@ class Command(BaseCommand):
         # role rules
         ck("viewer cannot post in a room", run.call(viewer, "post", f"rooms/{room_id}/messages/", {"content": "hi"})[0] == 403)
         ck("manager cannot promote a member above their own role", run.call(mgr, "patch", f"members/{sales_mid}/", {"role": "admin"})[0] == 403)
-        ck("manager cannot invite above their own role", run.call(mgr, "post", "invites/", {"email": TAG + "x@example.com", "role": "admin", "department_id": sales_id})[0] == 403)
+        ck("manager cannot invite above their own role", run.call(mgr, "post", "invites/", {"username": TAG + "x", "role": "admin", "department_id": sales_id})[0] == 403)
         ck("manager cannot touch another department's member", run.call(mgr, "patch", f"members/{fin_mid}/", {"role": "viewer"})[0] == 403)
         ck("manager cannot deactivate another department's member", run.call(mgr, "post", f"members/{fin_mid}/deactivate/")[0] == 403)
-        ck("manager cannot invite into another department", run.call(mgr, "post", "invites/", {"email": TAG + "y@example.com", "role": "member", "department_id": fin_id})[0] == 403)
+        ck("manager cannot invite into another department", run.call(mgr, "post", "invites/", {"username": TAG + "y", "role": "member", "department_id": fin_id})[0] == 403)
         ck("manager can manage their own department", run.call(mgr, "patch", f"members/{sales_mid}/", {"display_name": "Sales Member 2"})[0] == 200)
         ck("manager cannot edit roles", run.call(mgr, "post", "roles/", {"name": "Sneaky", "permissions": []})[0] == 403)
-        ck("member cannot invite or manage members", run.call(sales_m, "post", "invites/", {"email": TAG + "z@example.com", "role": "viewer"})[0] == 403)
+        ck("member cannot invite or manage members", run.call(sales_m, "post", "invites/", {"username": TAG + "z", "role": "viewer"})[0] == 403)
         ck("admin cannot grant the Owner role", run.call(admin, "patch", f"members/{sales_mid}/", {"role": "owner"})[0] == 403)
         ck("admin cannot demote the last owner", run.call(admin, "patch", f"members/{owner_id}/", {"role": "member"})[0] == 403)
         ck("admin cannot deactivate the owner", run.call(admin, "post", f"members/{owner_id}/deactivate/")[0] == 403)
@@ -586,15 +602,15 @@ class Command(BaseCommand):
 
         # invites
         cache.clear()
-        s, data = run.call(owner, "post", "invites/", {"email": TAG + "exp@example.com", "role": "member"})
+        s, data = run.call(owner, "post", "invites/", {"username": TAG + "exp", "role": "member"})
         tok_exp = data["invite_url"].split("token=")[1]
-        Invite.objects.filter(email=TAG + "exp@example.com").update(expires_at=timezone.now() - timedelta(hours=1))
+        Invite.objects.filter(email=data["invite"]["username"]).update(expires_at=timezone.now() - timedelta(hours=1))
         ck("expired invite fails", run.call(Client(), "post", "auth/accept-invite/", {"token": tok_exp, "display_name": "E", "password": PW})[0] == 400)
-        s, data = run.call(owner, "post", "invites/", {"email": TAG + "rev@example.com", "role": "member"})
+        s, data = run.call(owner, "post", "invites/", {"username": TAG + "rev", "role": "member"})
         tok_rev, inv_id = data["invite_url"].split("token=")[1], data["invite"]["id"]
         run.call(owner, "post", f"invites/{inv_id}/revoke/")
         ck("revoked invite fails", run.call(Client(), "post", "auth/accept-invite/", {"token": tok_rev, "display_name": "R", "password": PW})[0] == 400)
-        s, data = run.call(owner, "post", "invites/", {"email": TAG + "once@example.com", "role": "member"})
+        s, data = run.call(owner, "post", "invites/", {"username": TAG + "once", "role": "member"})
         tok_once = data["invite_url"].split("token=")[1]
         first = run.call(Client(), "post", "auth/accept-invite/", {"token": tok_once, "display_name": "O", "password": PW})[0]
         second = run.call(Client(), "post", "auth/accept-invite/", {"token": tok_once, "display_name": "O", "password": PW})[0]
@@ -604,12 +620,12 @@ class Command(BaseCommand):
 
         # sessions
         cache.clear()
-        s, _ = run.call(Client(), "post", "auth/login/", {"email": TAG + "nobody@example.com", "password": "wrong-password-1"})
-        s2, d2 = run.call(Client(), "post", "auth/login/", {"email": TAG + "owner_a@example.com", "password": "wrong-password-1"})
-        s1, d1 = run.call(Client(), "post", "auth/login/", {"email": TAG + "nobody@example.com", "password": "wrong-password-1"})
+        s, _ = run.call(Client(), "post", "auth/login/", {"username": self.E("nobody"), "password": "wrong-password-1"})
+        s2, d2 = run.call(Client(), "post", "auth/login/", {"username": self.E("owner_a"), "password": "wrong-password-1"})
+        s1, d1 = run.call(Client(), "post", "auth/login/", {"username": self.E("nobody"), "password": "wrong-password-1"})
         ck("wrong email and wrong password give the same error", s1 == s2 == 401 and d1 == d2)
         rc = Client()
-        run.call(rc, "post", "auth/login/", {"email": TAG + "owner_a@example.com", "password": PW})
+        run.call(rc, "post", "auth/login/", {"username": self.E("owner_a"), "password": PW})
         old = rc.cookies[authn.REFRESH_COOKIE].value
         s, _ = run.call(rc, "post", "auth/refresh/")
         new = rc.cookies[authn.REFRESH_COOKIE].value
@@ -618,16 +634,16 @@ class Command(BaseCommand):
         replay.cookies[authn.REFRESH_COOKIE] = old
         ck("a used refresh token is rejected", run.call(replay, "post", "auth/refresh/")[0] == 401)
         ck("replaying it also revokes the new token (family)", run.call(rc, "post", "auth/refresh/")[0] == 401)
-        run.call(rc, "post", "auth/login/", {"email": TAG + "owner_a@example.com", "password": PW})
+        run.call(rc, "post", "auth/login/", {"username": self.E("owner_a"), "password": PW})
         run.call(rc, "post", "auth/logout/")
         ck("logout ends the session", run.call(rc, "get", "auth/me/")[0] == 401)
 
         # deactivation
         victim = Client()
-        run.call(victim, "post", "auth/login/", {"email": TAG + "sales@example.com", "password": PW})
+        run.call(victim, "post", "auth/login/", {"username": self.E("sales"), "password": PW})
         stale = victim.cookies[authn.REFRESH_COOKIE].value
         ck("admin can deactivate a member", run.call(admin, "post", f"members/{sales_mid}/deactivate/")[0] == 200)
-        ck("deactivated user cannot log in", run.call(Client(), "post", "auth/login/", {"email": TAG + "sales@example.com", "password": PW})[0] == 401)
+        ck("deactivated user cannot log in", run.call(Client(), "post", "auth/login/", {"username": self.E("sales"), "password": PW})[0] == 401)
         ck("deactivated user cannot refresh", run.call(victim, "post", "auth/refresh/")[0] == 401)
         stale_client = Client()
         stale_client.cookies[authn.REFRESH_COOKIE] = stale
@@ -637,22 +653,22 @@ class Command(BaseCommand):
         # reset
         cache.clear()
         mail.outbox.clear()
-        ck("forgot-password answers the same for unknown emails", run.call(Client(), "post", "auth/forgot/", {"email": TAG + "ghost@example.com"})[1] == {"ok": True})
-        run.call(Client(), "post", "auth/forgot/", {"email": TAG + "fin@example.com"})
-        msg = next((m for m in mail.outbox if TAG + "fin@example.com" in m.to), None)
+        ck("forgot-password answers the same for unknown emails", run.call(Client(), "post", "auth/forgot/", {"username": self.E("ghost")})[1] == {"ok": True})
+        run.call(Client(), "post", "auth/forgot/", {"username": self.E("fin")})
+        msg = next((m for m in mail.outbox if self.E("fin") in m.to), None)
         reset_token = re.search(r"token=([\w-]+)", msg.body).group(1) if msg else ""
         run.secrets.add(reset_token)
         new_pw = "Zz-Reset-Pass-4482"
         run.secrets.add(new_pw)
         ck("reset token works once", run.call(Client(), "post", "auth/reset/", {"token": reset_token, "password": new_pw})[0] == 200
            and run.call(Client(), "post", "auth/reset/", {"token": reset_token, "password": new_pw})[0] == 400)
-        ck("new password works and old one does not", run.call(Client(), "post", "auth/login/", {"email": TAG + "fin@example.com", "password": new_pw})[0] == 200
-           and run.call(Client(), "post", "auth/login/", {"email": TAG + "fin@example.com", "password": PW})[0] == 401)
+        ck("new password works and old one does not", run.call(Client(), "post", "auth/login/", {"username": self.E("fin"), "password": new_pw})[0] == 200
+           and run.call(Client(), "post", "auth/login/", {"username": self.E("fin"), "password": PW})[0] == 401)
         ck("old session dies after a reset", run.call(fin_m, "get", "auth/me/")[0] in (401,))
 
         # rate limit
         cache.clear()
-        codes = [run.call(Client(), "post", "auth/login/", {"email": TAG + "limit@example.com", "password": "bad-password-9"})[0] for _ in range(7)]
+        codes = [run.call(Client(), "post", "auth/login/", {"username": self.E("limit"), "password": "bad-password-9"})[0] for _ in range(7)]
         ck("login rate limit triggers", 429 in codes and codes[0] == 401, str(codes))
         cache.clear()
 

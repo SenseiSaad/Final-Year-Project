@@ -11,30 +11,35 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core import validators
-from django.core.validators import validate_email
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.utils import timezone
 
-from . import access, authn
+from . import access, authn, identity
 from .audit import append_audit
-from .models import Department, Invite, Membership, PasswordResetToken, WorkspaceRole
+from .models import Department, Invite, Membership, PasswordResetToken, Workspace, WorkspaceRole
 from .policies import Actor
 from .provisioning import create_workspace, ensure_system_roles, purge_workspace, unique_username
 from .views import ApiError, api, body, fetch, text_field
 
 User = get_user_model()
 _DUMMY = make_password("not-a-real-password")
-GENERIC_LOGIN = "Email or password is incorrect."
+GENERIC_LOGIN = "Username or password is incorrect."
 
 
-def clean_email(payload):
-    email = text_field(payload, "email", "Email", max_length=254).lower()
+def clean_handle(payload, key="username"):
     try:
-        validate_email(email)
-    except ValidationError:
-        raise ApiError("Enter a valid email address.") from None
-    return email
+        return identity.clean_handle(payload.get(key))
+    except ValueError as exc:
+        raise ApiError(str(exc)) from None
+
+
+def clean_login_name(payload):
+    """The full sign-in name someone typed, as stored."""
+    name = identity.normalize_login(payload.get("username"))
+    if not name:
+        raise ApiError("Enter your username.")
+    return name
 
 
 def clean_password(payload, key="password", user=None):
@@ -57,12 +62,12 @@ def session_json(user):
     m = user.membership
     return {
         "user": {
-            "id": m.pk, "email": user.email, "display_name": m.display_name, "username": m.username,
+            "id": m.pk, "email": user.email, "login": user.username, "display_name": m.display_name, "username": m.username,
             "role": {"code": m.role.code, "name": m.role.name, "rank": m.role.rank, "permissions": m.role.permissions or []},
             "department": {"id": m.department_id, "name": m.department.name} if m.department else None,
             "must_change_password": user.must_change_password,
         },
-        "workspace": {"id": m.workspace_id, "name": m.workspace.name, "protected": m.workspace.is_protected, "kind": m.workspace.kind},
+        "workspace": {"id": m.workspace_id, "name": m.workspace.name, "protected": m.workspace.is_protected, "kind": m.workspace.kind, "domain": identity.domain(m.workspace)},
     }
 
 
@@ -72,7 +77,7 @@ def site_url():
 
 def invite_json(inv):
     return {
-        "id": inv.pk, "email": inv.email, "role": {"code": inv.role.code, "name": inv.role.name},
+        "id": inv.pk, "username": inv.email, "role": {"code": inv.role.code, "name": inv.role.name},
         "department": {"id": inv.department_id, "name": inv.department.name} if inv.department else None,
         "state": inv.state, "expires_at": inv.expires_at.isoformat(), "created_at": inv.created_at.isoformat(),
         "created_by": inv.created_by.display_name if inv.created_by else "",
@@ -121,29 +126,40 @@ def clean_size(value):
 @api("POST", public=True)
 def signup(request, actor):
     payload = body(request)
-    email = clean_email(payload)
+    handle = clean_handle(payload)
     name = text_field(payload, "display_name", "Your name", max_length=120)
     kind = payload.get("account_type", "solo")
     if kind not in ("solo", "organization"):
         raise ApiError("Choose solo or organization.")
-    website, expected_size, designation = "", None, ""
+    website, expected_size, designation, slug = "", None, "", None
     if kind == "organization":
         workspace_name = text_field(payload, "workspace_name", "Organization name", max_length=120)
         designation = text_field(payload, "designation", "Your role", max_length=120)
         website = clean_website(payload.get("website"))
         expected_size = clean_size(payload.get("expected_size"))
+        try:
+            slug = identity.clean_slug(payload.get("company_slug") or identity.slug_from_name(workspace_name))
+        except ValueError as exc:
+            raise ApiError(str(exc)) from None
     else:
         workspace_name = text_field(payload, "workspace_name", "Workspace name", max_length=120, required=False) or f"{name}'s workspace"
     password = clean_password(payload)
     if authn.throttled("signup", authn.client_ip(request)):
         raise ApiError("Too many attempts. Try again later.", 429)
-    if User.objects.filter(username__iexact=email).exists():
+    login_name = identity.build(handle, slug or identity.SOLO)
+    if slug and Workspace.objects.filter(slug=slug).exists():
         authn.record_failure("signup", authn.client_ip(request))
-        raise ApiError("That email cannot be used. Try signing in instead.", 409)
-    with transaction.atomic():
-        user = User.objects.create_user(username=email, email=email, password=password)
-        workspace, owner = create_workspace(workspace_name, user, name, kind=kind, website=website, expected_size=expected_size, designation=designation)
-        append_audit(Actor(owner), "auth.signup", "user", owner.pk, {"email": email, "kind": kind})
+        raise ApiError("That company address is already taken. Choose another.", 409)
+    if User.objects.filter(username__iexact=login_name).exists():
+        authn.record_failure("signup", authn.client_ip(request))
+        raise ApiError("That username is already taken. Choose another.", 409)
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(username=login_name, email=login_name, password=password)
+            workspace, owner = create_workspace(workspace_name, user, name, kind=kind, website=website, expected_size=expected_size, designation=designation, slug=slug, handle=handle)
+            append_audit(Actor(owner), "auth.signup", "user", owner.pk, {"username": login_name, "kind": kind})
+    except IntegrityError:
+        raise ApiError("That username or company address was just taken. Choose another.", 409) from None
     user = User.objects.select_related("membership__role", "membership__workspace", "membership__department").get(pk=user.pk)
     return session_response(user, 201)
 
@@ -151,7 +167,7 @@ def signup(request, actor):
 @api("POST", public=True)
 def login(request, actor):
     payload = body(request)
-    email = str(payload.get("email", "")).strip().lower()[:254]
+    email = identity.normalize_login(payload.get("username"))
     password = payload.get("password")
     ip = authn.client_ip(request)
     if authn.throttled(email, ip):
@@ -217,7 +233,7 @@ def change_password(request, actor):
 
 @api("POST", public=True)
 def forgot(request, actor):
-    email = clean_email(body(request))
+    email = clean_login_name(body(request))
     ip = authn.client_ip(request)
     if authn.throttled("forgot", ip):
         raise ApiError("Too many attempts. Try again later.", 429)
@@ -279,7 +295,7 @@ def invites(request, actor):
     except usage.LimitReached as exc:
         raise ApiError(str(exc), 403) from None
     payload = body(request)
-    email = clean_email(payload)
+    email = identity.build(clean_handle(payload), actor.persona.workspace)
     role = WorkspaceRole.objects.filter(workspace_id=actor.workspace_id, code=payload.get("role")).first()
     if role is None or not access.can_assign_role(actor, role):
         raise ApiError("You cannot invite someone into that role.", 403)
@@ -289,7 +305,7 @@ def invites(request, actor):
     if not access.can_invite_into(actor, department):
         raise ApiError("You can only invite into departments you manage.", 403)
     if User.objects.filter(username__iexact=email).exists():
-        raise ApiError("That email already has an account.", 409)
+        raise ApiError("That username is already taken. Choose another.", 409)
     raw = authn.new_token()
     with transaction.atomic():
         Invite.objects.filter(workspace_id=actor.workspace_id, email__iexact=email, used_at=None, revoked_at=None).update(revoked_at=timezone.now())
@@ -354,7 +370,8 @@ def create_member(request, actor):
     if not actor.can("users.manage"):
         raise ApiError("You are not allowed to create accounts.", 403)
     payload = body(request)
-    email = clean_email(payload)
+    handle = clean_handle(payload)
+    email = identity.build(handle, actor.persona.workspace)
     name = text_field(payload, "display_name", "Name", max_length=120)
     role = WorkspaceRole.objects.filter(workspace_id=actor.workspace_id, code=payload.get("role")).first()
     if role is None or not access.can_assign_role(actor, role):
@@ -363,7 +380,7 @@ def create_member(request, actor):
     if department is False:
         raise ApiError("Department not found.", 404)
     if User.objects.filter(username__iexact=email).exists():
-        raise ApiError("That email already has an account.", 409)
+        raise ApiError("That username is already taken. Choose another.", 409)
     temp = payload.get("temp_password") if isinstance(payload.get("temp_password"), str) else secrets.token_urlsafe(9)
     try:
         validate_password(temp)
@@ -375,7 +392,7 @@ def create_member(request, actor):
         user.save(update_fields=["must_change_password"])
         member = Membership.objects.create(
             workspace_id=actor.workspace_id, user=user, role=role, department=department, display_name=name,
-            email=email, username=unique_username(actor.persona.workspace, email.split("@")[0]),
+            email=email, username=unique_username(actor.persona.workspace, handle),
         )
         append_audit(actor, "member.create", "member", member.pk, {"email": email, "role": role.code})
     return member, temp

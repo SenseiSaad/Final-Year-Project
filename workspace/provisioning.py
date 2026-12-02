@@ -29,15 +29,15 @@ def unique_username(workspace, base):
 
 
 @transaction.atomic
-def create_workspace(name, owner_user, owner_name, protected=False, *, kind="organization", website="", expected_size=None, designation=""):
+def create_workspace(name, owner_user, owner_name, protected=False, *, kind="organization", website="", expected_size=None, designation="", slug=None, handle=None):
     """A new workspace with its roles, a General room and the signer as its single Owner."""
-    workspace = Workspace.objects.create(name=name.strip()[:120], is_protected=protected, kind=kind, website=website, expected_size=expected_size)
+    workspace = Workspace.objects.create(name=name.strip()[:120], is_protected=protected, kind=kind, website=website, expected_size=expected_size, slug=slug if kind == "organization" else None)
     roles = ensure_system_roles(workspace)
     owner = Membership.objects.create(
         workspace=workspace, user=owner_user, role=roles[OWNER],
         display_name=owner_name.strip()[:120] or owner_user.email, email=owner_user.email,
         designation=designation.strip()[:120],
-        username=unique_username(workspace, owner_user.email.split("@")[0]),
+        username=unique_username(workspace, handle or owner_user.email.split("@")[0]),
     )
     TeamRoom.objects.create(
         workspace=workspace, name="General", is_general=True, scope="workspace",
