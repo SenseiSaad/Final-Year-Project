@@ -171,11 +171,11 @@ class Command(BaseCommand):
         from workspace.models import Membership as _M, Workspace as _W
         w = _W.objects.get(name=TAG + "OrgCo")
         ck("organization details are saved", w.website == "https://orgco.example.com" and w.expected_size == 25 and _M.objects.get(workspace=w).designation == "Head of Operations")
-        for label, change in [("a role", {"designation": ""}), ("an organization name", {"workspace_name": ""}), ("a valid website", {"website": "not a site"}), ("a sensible size", {"expected_size": "-3"}), ("a whole-number size", {"expected_size": "many"})]:
+        for label, change in [("an organization name", {"workspace_name": ""}), ("a valid website", {"website": "not a site"}), ("a sensible size", {"expected_size": "-3"}), ("a whole-number size", {"expected_size": "many"})]:
             st, _ = run.call(Client(), "post", "auth/signup/", {**org, "username": TAG + "org_bad", **change})
             ck(f"organization sign-up needs {label}", st == 400)
-        st, _ = run.call(Client(), "post", "auth/signup/", {**org, "username": TAG + "org_opt", "company_slug": "zztest-orgopt", "workspace_name": TAG + "OrgOpt", "website": "", "expected_size": ""})
-        ck("website and size are optional", st == 201)
+        st, _ = run.call(Client(), "post", "auth/signup/", {**org, "username": TAG + "org_opt", "company_slug": "zztest-orgopt", "workspace_name": TAG + "OrgOpt", "website": "", "expected_size": "", "designation": ""})
+        ck("role, website and size are optional", st == 201)
         ck("unauthenticated request gets 401", run.call(Client(), "get", "documents/")[0] == 401)
         ck("signed-in POST without the CSRF header is refused", owner.post(API + "departments/", json.dumps({"name": "x"}), content_type="application/json").status_code == 401)
 

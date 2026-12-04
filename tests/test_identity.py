@@ -36,7 +36,9 @@ def test_organization_signup_builds_the_name_and_login_accepts_both_spellings():
 @pytest.mark.django_db
 def test_company_address_and_usernames_are_unique_and_validated():
     assert org()[1].status_code == 201
-    assert org("other", "Acme Traders")[1].status_code == 409  # same company address
+    assert org("other", "Acme Traders", "acme-traders")[1].status_code == 409  # typed company address that is taken
+    auto = org("other", "Acme Traders")[1]  # left empty: one is made from the name and numbered
+    assert auto.status_code == 201 and auto.json()["workspace"]["domain"] == "acme-traders-2.vercel.app"
     assert org("boss", "Acme Two", "acme-two")[1].status_code == 201  # same handle, different company
     for slug in ("solo", "admin", "ab", "Has Space", "-bad", "a--b"):
         assert org("x" + "yz", "Name", slug)[1].status_code == 400, slug
@@ -50,7 +52,7 @@ def test_solo_accounts_use_the_solo_domain():
     first = post(Client(), "/api/workspace/auth/signup/", {"username": "freelancer", "password": PASSWORD, "display_name": "Free Lancer", "account_type": "solo"})
     assert first.status_code == 201 and first.json()["user"]["login"] == "freelancer@solo.vercel.app"
     again = post(Client(), "/api/workspace/auth/signup/", {"username": "freelancer", "password": PASSWORD, "display_name": "Other", "account_type": "solo"})
-    assert again.status_code == 409
+    assert again.status_code == 409 and "freelancer2" in again.json()["error"]
     assert post(Client(), "/api/workspace/auth/login/", {"username": "freelancer@solo", "password": PASSWORD}).status_code == 200
 
 

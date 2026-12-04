@@ -123,6 +123,31 @@ def clean_size(value):
     return size
 
 
+def free_slug(workspace_name):
+    """A company address from the organization's name: acme, then acme-2, acme-3 if taken."""
+    base = identity.slug_from_name(workspace_name)
+    if len(base) < 3:
+        base = (base + "-co")[:30] if base else "company"
+    for n in range(1, 200):
+        slug = base if n == 1 else f"{base[:27]}-{n}"
+        try:
+            slug = identity.clean_slug(slug)
+        except ValueError:
+            continue
+        if not Workspace.objects.filter(slug=slug).exists():
+            return slug
+    raise ApiError("Could not make a company address from that name. Type one yourself.", 409)
+
+
+def free_handle(handle, slug):
+    """A username that is free in this company, offered when the one asked for is taken."""
+    for n in range(2, 100):
+        candidate = f"{handle[:26]}{n}"
+        if not User.objects.filter(username__iexact=identity.build(candidate, slug)).exists():
+            return candidate
+    return handle + "1"
+
+
 @api("POST", public=True)
 def signup(request, actor):
     payload = body(request)
@@ -134,11 +159,13 @@ def signup(request, actor):
     website, expected_size, designation, slug = "", None, "", None
     if kind == "organization":
         workspace_name = text_field(payload, "workspace_name", "Organization name", max_length=120)
-        designation = text_field(payload, "designation", "Your role", max_length=120)
+        designation = text_field(payload, "designation", "Your role", max_length=120, required=False)
         website = clean_website(payload.get("website"))
         expected_size = clean_size(payload.get("expected_size"))
+        typed = str(payload.get("company_slug") or "").strip()
         try:
-            slug = identity.clean_slug(payload.get("company_slug") or identity.slug_from_name(workspace_name))
+            # A typed company address must be free. Left empty, one is made from the name and numbered if taken.
+            slug = identity.clean_slug(typed) if typed else free_slug(workspace_name)
         except ValueError as exc:
             raise ApiError(str(exc)) from None
     else:
@@ -152,7 +179,7 @@ def signup(request, actor):
         raise ApiError("That company address is already taken. Choose another.", 409)
     if User.objects.filter(username__iexact=login_name).exists():
         authn.record_failure("signup", authn.client_ip(request))
-        raise ApiError("That username is already taken. Choose another.", 409)
+        raise ApiError(f"That username is already taken. Try {free_handle(handle, slug or identity.SOLO)}.", 409)
     try:
         with transaction.atomic():
             user = User.objects.create_user(username=login_name, email=login_name, password=password)

@@ -116,7 +116,7 @@ export function SignupForm() {
     () =>
       signup(
         org
-          ? { ...v, account_type: "organization" }
+          ? { ...v, company_slug: slugEdited ? v.company_slug : "", account_type: "organization" }
           : { account_type: "solo", display_name: v.display_name, username: v.username, password: v.password, workspace_name: "" },
       ),
     () => go("/workspace", { replace: true, mark: true }),
@@ -135,16 +135,16 @@ export function SignupForm() {
           </Field>
         )}
         {org && (
-          <Field htmlFor={`${id}-slug`} label="Company address" hint="Everyone in your company signs in with it">
-            <SuffixInput id={`${id}-slug`} suffix=".vercel.app" placeholder="company" required maxLength={30} value={v.company_slug} onChange={setSlug} />
+          <Field htmlFor={`${id}-slug`} label="Company address" hint="Made from the name. Everyone signs in with it">
+            <SuffixInput id={`${id}-slug`} suffix=".vercel.app" placeholder="company" maxLength={30} value={v.company_slug} onChange={setSlug} />
           </Field>
         )}
         <Field htmlFor={`${id}-name`} label="Your name">
           <Input id={`${id}-name`} autoComplete="name" required value={v.display_name} onChange={set("display_name")} />
         </Field>
         {org && (
-          <Field htmlFor={`${id}-role`} label="Your role" hint="For example Founder or Head of Operations">
-            <Input id={`${id}-role`} autoComplete="organization-title" required value={v.designation} onChange={set("designation")} />
+          <Field htmlFor={`${id}-role`} label="Your role" hint="Optional. For example Founder">
+            <Input id={`${id}-role`} autoComplete="organization-title" value={v.designation} onChange={set("designation")} />
           </Field>
         )}
         <Field htmlFor={`${id}-user`} label="Your username" hint="Letters, numbers, dots, dashes">
