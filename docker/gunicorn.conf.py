@@ -10,6 +10,8 @@ threads = int(os.environ.get("GUNICORN_THREADS", "4"))
 timeout = 120
 graceful_timeout = 30
 keepalive = 75  # longer than the CDN's idle timeout so it never reuses a closed connection
+# The control socket wants a writable home directory; the container user has none, and nothing here uses it
+control_socket_disable = True
 accesslog = "-"
 errorlog = "-"
 max_requests = 2000

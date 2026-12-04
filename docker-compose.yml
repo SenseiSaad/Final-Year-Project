@@ -1,0 +1,66 @@
+# DocuTrust AI, everything local: website, API and Postgres. The private model runs in the Ollama on this computer.
+# Start it with ./run.sh (Linux, macOS) or run.bat (Windows). It reads your settings from .env.
+name: docutrust
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: docutrust
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./run.sh, it creates this}
+      POSTGRES_DB: docutrust
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docutrust -d docutrust"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DJANGO_DEBUG: "0"
+      DOCUTRUST_COOKIE_SECURE: "0"
+      DJANGO_ALLOWED_HOSTS: api,localhost,127.0.0.1
+      DATABASE_URL: postgres://docutrust:${POSTGRES_PASSWORD}@db:5432/docutrust?sslmode=disable
+      DATABASE_URL_UNPOOLED: ""
+      # The model server is the Ollama installed on this computer (the launcher starts it), not a container
+      DOCUTRUST_OLLAMA_BASE_URL: http://host.docker.internal:11434
+      DOCUTRUST_OLLAMA_MODEL: ${CHAT_MODEL:-smollm2:135m}
+      DOCUTRUST_STORAGE: filesystem
+      DOCUTRUST_MEDIA_ROOT: /app/media
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-8}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - media:/app/media
+    ports:
+      - "127.0.0.1:8300:8000"
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_SITE_URL: http://localhost:3100
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DJANGO_API_URL: http://api:8000
+      DOCUTRUST_ORIGIN_SECRET: ${DOCUTRUST_ORIGIN_SECRET:-}
+      DOCUTRUST_MAX_FILE_MB: ${DOCUTRUST_MAX_FILE_MB:-50}
+    ports:
+      - "127.0.0.1:3100:3000"
+
+volumes:
+  pgdata:
+  media:

@@ -13,6 +13,8 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 from django.core.mail import send_mail
+
+from . import identity
 from django.db import transaction
 from django.utils import timezone
 
@@ -154,7 +156,7 @@ def send_confirmations(meeting, creator):
     if creator.email:
         recipients.append(creator.email)
     sent = 0
-    for address in dict.fromkeys(recipients):
+    for address in dict.fromkeys(a for a in recipients if identity.deliverable(a)):
         sent += send_mail(
             f"Meeting: {meeting.title}",
             f"{meeting.title}\n{when_text(meeting)}\nOrganised by {creator.display_name}.\n" + (f"\n{meeting.reason}\n" if meeting.reason else ""),
@@ -283,7 +285,7 @@ def watch_room(room, message):
         meeting.cancelled_at = now
         meeting.save(update_fields=["cancelled_at"])
         append_audit(Actor(message.sender), "meeting.cancel", "meeting", meeting.pk, {"room": room.name, "title": meeting.title})
-        for address in dict.fromkeys(p["email"] for p in meeting.participants if p.get("email")):
+        for address in dict.fromkeys(p["email"] for p in meeting.participants if identity.deliverable(p.get("email"))):
             send_mail(f"Cancelled: {meeting.title}", f"The meeting {meeting.title} on {when_text(meeting)} was cancelled.", None, [address], fail_silently=True)
         return _post_notice(room, f"Meeting cancelled: {meeting.title}, {when_text(meeting)}. Cancellation emails were sent." + ("" if removed else " The calendar event could not be removed automatically; please delete it by hand."))
 

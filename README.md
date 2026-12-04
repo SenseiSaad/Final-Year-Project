@@ -13,12 +13,34 @@ Private document Q&A for small teams: cited answers from your own files, role-sc
 
 > **Public demo, open sign-in.** The workspace has no authentication. The sign-in page only starts a browser session, and everyone enters as the seeded Administrator with full control. Other roles still exist in the data and are enforced by the API (`X-Demo-User`), but this frontend has no way to switch to them. Use synthetic documents only. Do not store real employee or customer data. The audit hash chain exposes edits but is not externally anchored.
 
-## Run locally
+## Run locally (one click)
 
-Prerequisites: Python 3.11+, Node 20.9+, and optionally [Ollama](https://ollama.com) for the Local provider.
+Install [Docker](https://www.docker.com/products/docker-desktop/) and [Ollama](https://ollama.com/download) once. No Python, Node or database setup is needed.
 
 ```bash
-./run.sh          # migrates, fills an empty workspace with sample data, then starts Django on 8300 and the site on 3100
+git clone <this repo> && cd <this repo>
+./run.sh          # Linux and macOS
+run.bat           # Windows (double-click it, or run it in a terminal)
+```
+
+The first start creates `.env` and fills the secrets for you, builds everything, and opens the site. Add your own keys (Gemini, email) to `.env` any time and run the same command again.
+
+| Part | What runs | Address |
+| --- | --- | --- |
+| Website | Next.js production build | <http://localhost:3100> |
+| API and admin | Django on gunicorn (4 workers, 8 threads each) | <http://localhost:8300/admin/> |
+| Database | Postgres 17 in a volume | internal |
+| Private AI | The Ollama installed on this computer (the launcher starts it) with the small `smollm2:135m` model, pulled once if missing. No model image is downloaded. | internal |
+
+Admin login is `DOCUTRUST_ADMIN_USERNAME` / `DOCUTRUST_ADMIN_PASSWORD` in `.env`. Choose the model in AI chat, then Model provider, then Local. Set `OLLAMA_MODE=off` to use only the cloud (Gemini key). Other commands: `./run.sh stop | logs | status | update | reset` (`reset` deletes all data). Developers can still use hot reload with `./run.sh native` (Python 3.11+, Node 20.9+, SQLite).
+
+The ports are open on this computer only. To share it on a network, put a reverse proxy with HTTPS in front of port 3100.
+
+### Development mode (without Docker)
+
+
+```bash
+./run.sh native   # migrates, fills an empty workspace with sample data, then starts Django on 8300 and the site on 3100
 ```
 
 - Website: <http://127.0.0.1:3100> · Sign in: <http://127.0.0.1:3100/login> · Workspace: <http://127.0.0.1:3100/workspace>

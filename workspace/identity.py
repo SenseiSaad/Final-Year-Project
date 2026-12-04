@@ -50,6 +50,13 @@ def build(handle, workspace_or_slug):
     return f"{handle}@{slug}.{DOMAIN}"
 
 
+def deliverable(address):
+    """True for a real mailbox. Sign-in names (name@company.vercel.app) are not inboxes, so mail to them is skipped
+    until the person adds a contact email in Account."""
+    address = str(address or "").strip().lower()
+    return "@" in address and not address.endswith(f".{DOMAIN}")
+
+
 def normalize_login(raw):
     """What someone typed at sign-in, as the stored name. ``ayesha@acme`` and ``ayesha@acme.vercel.app`` are the same."""
     text = str(raw or "").strip().lower()[:254]

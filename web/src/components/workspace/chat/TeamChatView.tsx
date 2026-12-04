@@ -156,6 +156,8 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
   const [fresh, setFresh] = useState<ReadonlySet<number>>(new Set());
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Kept apart from the polling error: a refused message must stay explained until the next send, not until the next poll
+  const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [unseen, setUnseen] = useState(0);
   const [typing, setTyping] = useState<string[]>([]);
@@ -252,10 +254,10 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
       lastId.current = Math.max(lastId.current, result.message.id);
       forceScroll.current = true;
       append([result.message], true);
-      setError(null);
+      setSendError(null);
       return true;
     } catch (e) {
-      setError(errorMessage(e));
+      setSendError(errorMessage(e));
       return false;
     } finally {
       setSending(false);
@@ -324,7 +326,8 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
 
       <div className="shrink-0 border-t border-line">
         <div className="mx-auto grid w-full max-w-[60rem] gap-3 px-5 pb-4 pt-3 sm:px-8">
-          {error && <ErrorNote message={error} />}
+          {sendError && <ErrorNote message={sendError} />}
+          {error && !sendError && <ErrorNote message={error} />}
           <p className="h-5 truncate text-[13px] leading-5 text-ink-3" aria-live="polite">
             {typing.length > 0 && (typing.length === 1 ? `${typing[0]} is typing…` : typing.length === 2 ? `${typing[0]} and ${typing[1]} are typing…` : `${typing[0]} and ${typing.length - 1} others are typing…`)}
           </p>

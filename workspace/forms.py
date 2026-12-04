@@ -5,6 +5,7 @@ line (________) so nothing is invented. Output is cleaned to plain text, so it p
 a mail client or document without markdown symbols.
 """
 
+import logging
 import re
 from datetime import date
 
@@ -20,6 +21,7 @@ GROUPS = {
 }
 GROUP_ORDER = ["HR", "Finance", "Legal", "Admin", "Email", "Company"]
 PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]{0,30})\}")
+logger = logging.getLogger(__name__)
 BLANK = "________"
 BLANK_RE = re.compile(r"(?<!_)_{8}(?!_)")
 
@@ -491,7 +493,7 @@ EXTRACT_SYSTEM = (
 )
 POLISH_SYSTEM = (
     "Rewrite the text as polite, formal workplace English in one to three sentences. Keep every fact exactly as given "
-    "and add none. Reply with the rewritten text only: no quotation marks, no markdown, no greeting, no signature."
+    "and add none: no dates, days or times that are not in the text. Reply with the rewritten text only: no quotation marks, no markdown, no greeting, no signature."
 )
 POLISH_KEYS = ("reason", "message", "description", "issue")
 EXTRA_KEYS = {"general_letter": [("subject_line", "a short subject"), ("recipient_line", "who it is addressed to"), ("body", "what the letter says")]}
@@ -627,8 +629,17 @@ def _extract(template, details, provider, model, actor=None):
     return found, True
 
 
+def _sentence(text):
+    """Code-side tidy-up so a reason always reads as a sentence: capital first letter, closing full stop."""
+    text = text.strip()
+    if not text:
+        return text
+    text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?" else text + "."
+
+
 def _polish(text, provider, model, actor=None):
-    if len(text) < 12:
+    if len(text) < 3:
         return text
     try:
         out = clean(router.run(actor, "form_draft", POLISH_SYSTEM, text, provider, model, temperature=0.2)[0])
@@ -637,7 +648,8 @@ def _polish(text, provider, model, actor=None):
     words = {w for w in re.findall(r"[\w']{4,}", text.lower())}
     kept = sum(1 for w in words if w in out.lower())
     clean_out = not re.search(r"\[|\{|dear |regards|sincerely|\n\n", out, re.I)
-    if 10 < len(out) <= len(text) * 1.4 + 30 and clean_out and (not words or kept / len(words) >= 0.7):
+    # a one-word reason ("fever") may grow into a short sentence; longer text must stay about the same length
+    if 10 < len(out) <= max(len(text) * 1.4 + 30, 90) and clean_out and (not words or kept / len(words) >= 0.7):
         return out
     return text
 
@@ -661,18 +673,24 @@ def _generate_english(persona, template, values, provider, model, details="", ac
         facts.setdefault("recipient_line", "The Manager")
         facts.setdefault("subject_line", about[:70])
         facts.setdefault("body", about)
+    if facts.get("leave_type"):
+        # "Sick", "SICK LEAVE" and "sick leave" all read "sick leave" in the letter
+        kind = re.sub(r"\s*leave\s*$", "", facts["leave_type"], flags=re.I).strip() or facts["leave_type"]
+        facts["leave_type"] = kind.lower()
     to_polish = [k for k in POLISH_KEYS if k in facts] + (["body"] if template["id"] == "general_letter" else [])
     for key in to_polish:
         polished = _polish(facts[key], provider, model, actor)
         used = used or polished != facts[key]
-        facts[key] = polished
+        facts[key] = _sentence(polished) if key in POLISH_KEYS else polished
     return clean(fill(template["layout"], facts)), used
 
 
 TRANSLATE_SYSTEM = (
     "Translate the letter into Roman Urdu: Urdu written in English letters, polite and formal, the way official letters are "
     "written in Pakistan. Keep every name, number, date, PKR amount, email address and every blank line (________) exactly as it is. "
-    "Keep the same line breaks. Reply with the translation only: no notes, no markdown, no quotation marks."
+    "Keep the same line breaks. Use formal wording that does not depend on the writer's gender, and never offer "
+    "alternatives with a slash (such as ga/gi). Use only Urdu and English words. "
+    "Reply with the translation only: no notes, no markdown, no quotation marks."
 )
 
 
@@ -682,13 +700,25 @@ def _numbers(text):
 
 def to_roman_urdu(text, provider, model, actor=None):
     """Translate a finished draft. Returns (text, translated). Falls back to the English text if a fact changed."""
-    try:
-        out = clean(router.run(actor, "form_draft", TRANSLATE_SYSTEM, text, provider, model, temperature=0.2)[0])
-    except (providers.ProviderUnavailable, providers.ProviderFailure):
-        return text, False
-    if not out or _numbers(out) != _numbers(text) or blank_count(out) != blank_count(text) or "{" in out:
-        return text, False
-    return out, True
+    reason = ""
+    for _attempt in range(2):  # one retry: a busy provider or a changed number is usually fine the second time
+        try:
+            out = clean(router.run(actor, "form_draft", TRANSLATE_SYSTEM, text, provider, model, temperature=0.2)[0])
+        except (providers.ProviderUnavailable, providers.ProviderFailure) as exc:
+            reason = f"provider: {exc}"
+            continue
+        if not out:
+            reason = "empty reply"
+        elif _numbers(out) != _numbers(text):
+            reason = "a number or date changed"
+        elif blank_count(out) != blank_count(text) or "{" in out:
+            reason = "a blank changed"
+        elif re.search(r"\b\w+/\w+\b", out) and not re.search(r"\b\w+/\w+\b", text):
+            reason = "gendered alternatives with a slash"
+        else:
+            return out, True
+    logger.info("Roman Urdu draft fell back to English: %s", reason)
+    return text, False
 
 
 def generate(persona, template, values, provider, model, details="", actor=None, language="en"):

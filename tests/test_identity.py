@@ -76,3 +76,11 @@ def test_invite_acceptance_signs_in_with_the_chosen_name():
     assert accepted.status_code == 201 and accepted.json()["user"]["login"] == "sara@acme-traders.vercel.app"
     assert post(owner, "/api/workspace/invites/", {"username": "sara", "role": "member"}).status_code == 409
     assert post(Client(), "/api/workspace/auth/login/", {"username": "sara@acme-traders", "password": PASSWORD}).status_code == 200
+
+
+def test_sign_in_names_are_not_mailboxes():
+    from workspace import identity
+
+    assert not identity.deliverable("ayesha@northwind.vercel.app")
+    assert not identity.deliverable("")
+    assert identity.deliverable("ayesha@northwind.pk")

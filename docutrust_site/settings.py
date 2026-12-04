@@ -229,8 +229,10 @@ if os.environ.get("VERCEL"):
     SECURE_HSTS_SECONDS = 63072000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
+    # Browsers drop "Secure" cookies on plain http, so a self-hosted copy on localhost sets DOCUTRUST_COOKIE_SECURE=0
+    _secure_cookies = os.environ.get("DOCUTRUST_COOKIE_SECURE", "1").lower() not in {"0", "false", "no"}
+    SESSION_COOKIE_SECURE = _secure_cookies
+    CSRF_COOKIE_SECURE = _secure_cookies
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
 

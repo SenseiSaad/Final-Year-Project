@@ -15,6 +15,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The Docker image runs a self-contained server (see web/Dockerfile); Vercel and local dev ignore this
+  output: process.env.DOCUTRUST_STANDALONE ? "standalone" : undefined,
   cacheComponents: true,
   poweredByHeader: false,
   skipTrailingSlashRedirect: true,

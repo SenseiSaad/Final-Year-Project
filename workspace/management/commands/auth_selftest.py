@@ -317,6 +317,14 @@ class Command(BaseCommand):
             with mock.patch.object(_providers, "resolve_selection", lambda *a, **k: ("local", "stub", {})):
                 return run.call(client, "post", f"chats/{th_b.pk}/messages/", {"question": text})
 
+        # Sign-in names are not mailboxes, so mail goes only to a real contact email; give both people one for this part
+        contacts = {self.E("member_b"): "zz_test_member_b@example.com", self.E("owner_b"): "zz_test_owner_b@example.com"}
+
+        def set_contacts(on):
+            for login, real in contacts.items():
+                Membership.objects.filter(workspace=wb, email=real if not on else login).update(email=login if not on else real)
+
+        set_contacts(True)
         _mail.outbox.clear()
         s, d = say(owner_b, "Schedule a meeting with Member B tomorrow at 3pm about the budget")
         reply = d["messages"][1]["content"] if s == 200 else ""
@@ -324,7 +332,9 @@ class Command(BaseCommand):
         ck("a meeting request in chat saves a meeting", s == 200 and m is not None and "Meeting scheduled" in reply)
         ck("the meeting has the right time and person", m is not None and m.starts_at.astimezone(meetings_tz()).hour == 15 and [p["name"] for p in m.participants] == ["Member B"])
         ck("the meeting is recorded as simulated without Google Calendar", m is not None and m.calendar_status == "simulated" and "not connected" in reply)
-        ck("confirmation emails go to the people involved", any(self.E("member_b") in x.to for x in _mail.outbox))
+        ck("confirmation emails go to the people involved", any(contacts[self.E("member_b")] in x.to for x in _mail.outbox))
+        ck("no email is addressed to a sign-in name", not any(a.endswith(".vercel.app") for x in _mail.outbox for a in x.to))
+        set_contacts(False)
         ck("the meeting is written to the audit log", AuditEvent.objects.filter(workspace=wb, event_type="meeting.create").exists())
         before = Meeting.objects.filter(workspace=wb).count()
         s, d = say(owner_b, "Schedule a meeting with Member B")
@@ -492,6 +502,7 @@ class Command(BaseCommand):
         s, r = run.call(owner_b, "post", "rooms/", {"name": "zz_test_planning", "scope": "workspace", "meeting_assistant": True})
         plan_room_id = r["room"]["id"]
         ck("a room can turn the meeting assistant on", s == 201 and r["room"]["meeting_assistant"] is True)
+        set_contacts(True)
         _mail.outbox.clear()
         post = lambda c, text, rid=plan_room_id: run.call(c, "post", f"rooms/{rid}/messages/", {"content": text})
         post(owner_b, "Can we meet tomorrow at 3pm about the budget?")
@@ -501,7 +512,7 @@ class Command(BaseCommand):
         ck("an agreement books the meeting", booked is not None and booked.starts_at.astimezone(meetings_tz()).hour == 15)
         ck("both people are on it", booked is not None and len(booked.participants) == 2)
         ck("the room is told what happened", TeamMessage.objects.filter(room_id=plan_room_id, sender=None, content__startswith="Meeting scheduled").exists())
-        ck("confirmation emails were sent to the people", any(self.E("member_b") in x.to for x in _mail.outbox) and any(self.E("owner_b") in x.to for x in _mail.outbox))
+        ck("confirmation emails were sent to the people", any(contacts[self.E("member_b")] in x.to for x in _mail.outbox) and any(contacts[self.E("owner_b")] in x.to for x in _mail.outbox))
         ck("the booking is audited without the message text", AuditEvent.objects.filter(workspace=wb, event_type="meeting.auto_create").exists())
         post(owner_b, "ok great")
         ck("more agreement does not book it twice", Meeting.objects.filter(room_id=plan_room_id, cancelled_at=None).count() == 1)
@@ -513,6 +524,7 @@ class Command(BaseCommand):
         post(member_b, "works for me", general)
         ck("a room with the assistant off is never read", Meeting.objects.filter(workspace=wb).count() == before)
         ck("a member cannot turn the assistant on in a room they did not create", run.call(member_b, "patch", f"rooms/{plan_room_id}/", {"meeting_assistant": False})[0] == 403)
+        set_contacts(False)
         # Audit filters and CSV export
         r = owner_b.get(API + "audit/export/", **H)
         text = r.content.decode()

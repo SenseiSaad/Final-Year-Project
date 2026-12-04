@@ -82,6 +82,8 @@ def signature_note(old):
         return ""
     old_parts = dict(part.split(":", 1) for part in old.split("|") if ":" in part)
     new_parts = dict(part.split(":", 1) for part in new.split("|"))
+    if old_parts.get("embed") == "keyword" and new_parts["embed"] != "keyword" and old_parts.get("chunks") == new_parts["chunks"]:
+        return "Keyword search only: the search model was not reachable when this was indexed. Re-index once it is running."
     reasons = []
     if old_parts.get("embed") != new_parts["embed"]:
         reasons.append("the search model changed")

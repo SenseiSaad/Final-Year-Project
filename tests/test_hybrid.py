@@ -61,7 +61,7 @@ def test_signature_marks_documents_whose_vectors_failed(monkeypatch):
     monkeypatch.setenv("DOCUTRUST_EMBED_MODEL", "bge-m3")
     assert retrieval.index_signature().endswith("embed:bge-m3")
     assert retrieval.index_signature(embedded=False).endswith("embed:keyword")
-    assert "search model changed" in retrieval.signature_note(retrieval.index_signature(embedded=False))
+    assert "Keyword search only" in retrieval.signature_note(retrieval.index_signature(embedded=False))
 
 
 def test_the_beta_embeds_with_gemini_and_private_mode_does_not(monkeypatch):
