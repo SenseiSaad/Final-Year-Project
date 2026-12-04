@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -65,11 +65,13 @@ export function RoomMessages({
   fresh,
   people,
   onEdit,
+  onDelete,
 }: {
   days: Day[];
   fresh: ReadonlySet<number>;
   people: Member[];
   onEdit: (id: number, content: string) => Promise<string | null>;
+  onDelete: (id: number) => Promise<string | null>;
 }) {
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
@@ -80,6 +82,12 @@ export function RoomMessages({
     setEditing(message.id);
     setDraft(message.content);
     setProblem(null);
+  }
+
+  async function remove(message: RoomMessage, who: string) {
+    if (!window.confirm(who === "You" ? "Delete your message?" : `Delete ${who}'s message? This cannot be undone.`)) return;
+    const failure = await onDelete(message.id);
+    if (failure) window.alert(failure);
   }
 
   async function save(message: RoomMessage) {
@@ -160,6 +168,10 @@ export function RoomMessages({
                             </Button>
                           </div>
                         </form>
+                      ) : message.deleted ? (
+                        <p key={message.id} className="text-[14px] italic leading-[24px] text-ink-3">
+                          Message deleted{message.deleted_by && message.deleted_by !== run.sender ? ` by ${message.deleted_by}` : ""}
+                        </p>
                       ) : (
                         <div key={message.id} className={cn("group flex max-w-full items-start gap-2", run.own && "flex-row-reverse")}>
                           <p
@@ -180,11 +192,22 @@ export function RoomMessages({
                             <button
                               type="button"
                               onClick={() => begin(message)}
-                              aria-label={run.own ? "Edit your message" : `Edit ${run.sender}'s message`}
-                              title={run.own ? "Edit your message" : `Edit ${run.sender}'s message (admin)`}
+                              aria-label="Edit your message"
+                              title="Edit your message"
                               className="mt-1 shrink-0 rounded-[6px] p-1 text-ink-3 opacity-0 transition-opacity duration-150 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                             >
                               <Pencil aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
+                            </button>
+                          )}
+                          {message.can_delete && (
+                            <button
+                              type="button"
+                              onClick={() => void remove(message, run.own ? "You" : run.sender)}
+                              aria-label={run.own ? "Delete your message" : `Delete ${run.sender}'s message`}
+                              title={run.own ? "Delete your message" : `Delete ${run.sender}'s message`}
+                              className="mt-1 shrink-0 rounded-[6px] p-1 text-ink-3 opacity-0 transition-opacity duration-150 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                            >
+                              <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
                             </button>
                           )}
                         </div>

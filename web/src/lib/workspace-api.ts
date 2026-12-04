@@ -323,6 +323,7 @@ export type Room = {
   member_ids: number[];
   created_by: string;
   can_manage: boolean;
+  unread: number;
 };
 export type RoleRef = { code: string; name: string; rank?: number };
 export type RoomMessage = {
@@ -334,7 +335,10 @@ export type RoomMessage = {
   created_at: string;
   edited_at: string | null;
   edited_by: string | null;
+  deleted: boolean;
+  deleted_by: string | null;
   can_edit: boolean;
+  can_delete: boolean;
 };
 export type AuditEventItem = {
   sequence: number;

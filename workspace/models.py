@@ -321,9 +321,22 @@ class TeamMessage(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     edited_by_label = models.CharField(max_length=120, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by_label = models.CharField(max_length=120, blank=True)
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class RoomRead(models.Model):
+    """How far someone has read in a room, so the list can show what is new."""
+
+    room = models.ForeignKey(TeamRoom, on_delete=models.CASCADE, related_name="reads")
+    member = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="room_reads")
+    last_read_id = models.BigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["room", "member"], name="one_read_row_per_person")]
 
 
 class RoomTyping(models.Model):

@@ -57,6 +57,12 @@ function TeamScreen({ boot }: { boot: Bootstrap }) {
 
   const loadRooms = useCallback((signal: AbortSignal) => request<{ rooms: Room[] }>("/rooms/", { signal }).then((r) => r.rooms), [request]);
   const rooms = useResource(loadRooms);
+  // Keep the unread counts on the room list fresh while this page is open
+  const reloadRooms = rooms.reload;
+  useEffect(() => {
+    const timer = window.setInterval(() => document.visibilityState === "visible" && reloadRooms(), 20_000);
+    return () => window.clearInterval(timer);
+  }, [reloadRooms]);
   const list = rooms.data ?? [];
   const active = list.find((room) => room.id === activeId) ?? list[0];
 
@@ -102,6 +108,11 @@ function TeamScreen({ boot }: { boot: Bootstrap }) {
                 >
                   {room.scope === "workspace" ? <Hash className="size-4 shrink-0" strokeWidth={1.5} /> : <Lock className="size-4 shrink-0" strokeWidth={1.5} />}
                   <span className="truncate">{room.name}</span>
+                  {room.unread > 0 && room.id !== active?.id && (
+                    <span className="ml-auto min-w-5 rounded-full bg-ink px-1.5 text-center text-[12px] font-medium leading-5 text-on-ink" aria-label={`${room.unread} new`}>
+                      {room.unread > 99 ? "99+" : room.unread}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -277,6 +288,16 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
     }
   }
 
+  async function remove(id: number) {
+    try {
+      const result = await request<{ message: RoomMessage }>(`/rooms/${room.id}/messages/${id}/`, { method: "DELETE" });
+      setMessages((previous) => previous.map((m) => (m.id === id ? result.message : m)));
+      return null;
+    } catch (e) {
+      return errorMessage(e);
+    }
+  }
+
   return (
     <div className="flex min-h-0 flex-1 animate-[fade-in_300ms_var(--ease-soft)_both] flex-col">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 sm:px-5">
@@ -312,7 +333,7 @@ function RoomPanel({ room, userId, people, onBack, onManage }: { room: Room; use
             </div>
           )}
           {loaded && messages.length === 0 && <EmptyState icon={MessagesSquare} title="No messages yet" text={`Start the conversation in ${room.name}.`} />}
-          {messages.length > 0 && <RoomMessages days={days} fresh={fresh} people={people} onEdit={edit} />}
+          {messages.length > 0 && <RoomMessages days={days} fresh={fresh} people={people} onEdit={edit} onDelete={remove} />}
         </div>
         {unseen > 0 && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">

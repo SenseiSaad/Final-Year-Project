@@ -30,6 +30,7 @@ from .models import (
     AIThread,
     Announcement,
     AuditEvent,
+    RoomRead,
     RoomTyping,
     DocumentShare,
     Membership,
@@ -228,6 +229,23 @@ def document_json(doc, actor):
     return data
 
 
+def unread_count(room, actor):
+    """Messages from other people since this person last had the room open. A new member starts from when they joined."""
+    read = RoomRead.objects.filter(room=room, member=actor.persona).first()
+    rows = room.messages.filter(deleted_at=None).exclude(sender=actor.persona)
+    if read:
+        return rows.filter(pk__gt=read.last_read_id).count()
+    return rows.filter(created_at__gt=actor.persona.user.date_joined).count()
+
+
+def mark_room_read(room, actor):
+    latest = room.messages.order_by("-id").values_list("id", flat=True).first() or 0
+    row, _ = RoomRead.objects.get_or_create(room=room, member=actor.persona, defaults={"last_read_id": latest})
+    if row.last_read_id < latest:
+        row.last_read_id = latest
+        row.save(update_fields=["last_read_id"])
+
+
 def room_json(room, actor):
     return {
         "id": room.pk,
@@ -240,6 +258,7 @@ def room_json(room, actor):
         "member_ids": [m.pk for m in room.members.all()],
         "created_by": room.created_by.display_name if room.created_by else "",
         "can_manage": not room.is_general and (actor.can("rooms.view_all") or room.created_by_id == actor.persona.pk),
+        "unread": unread_count(room, actor),
     }
 
 
@@ -257,14 +276,24 @@ def sender_role(message):
     return None
 
 
+MANAGER_RANK = ROLE_DEFS["manager"][1]
+
+
 def can_edit_message(actor, message):
-    """People edit their own messages. An Admin or higher also edits other people's, up to their own rank, and the assistant's."""
+    """Only the author edits a message, and not once it is deleted. Nobody edits anyone else's, whatever their role."""
+    return message.deleted_at is None and message.sender_id is not None and message.sender_id == actor.persona.pk
+
+
+def can_delete_message(actor, message):
+    """Authors delete their own. A Manager or higher deletes what someone of a lower role (or the assistant) wrote."""
+    if message.deleted_at is not None:
+        return False
     if message.sender_id is not None and message.sender_id == actor.persona.pk:
         return True
     mine = actor.role.rank
-    if mine < ADMIN_RANK:
+    if mine < MANAGER_RANK:
         return False
-    return message.sender_id is None or message.sender.role.rank <= mine
+    return message.sender_id is None or message.sender.role.rank < mine
 
 
 def room_message_json(message, actor=None):
@@ -273,11 +302,14 @@ def room_message_json(message, actor=None):
         "sender": message.sender_label,
         "sender_id": message.sender_id,
         "role": sender_role(message),
-        "content": message.content,
+        "content": "" if message.deleted_at else message.content,
         "created_at": message.created_at.isoformat(),
         "edited_at": message.edited_at.isoformat() if message.edited_at else None,
         "edited_by": message.edited_by_label or None,
+        "deleted": message.deleted_at is not None,
+        "deleted_by": message.deleted_by_label or None,
         "can_edit": can_edit_message(actor, message) if actor else False,
+        "can_delete": can_delete_message(actor, message) if actor else False,
     }
 
 
@@ -1054,6 +1086,7 @@ def team_messages(request, actor, room_id):
             raise ApiError("after must be a number.") from None
         base = room.messages.select_related("sender__role")
         rows = base.filter(pk__gt=after).order_by("-id")[:200]
+        mark_room_read(room, actor)
         recent = timezone.now() - timedelta(seconds=6)
         typing = RoomTyping.objects.filter(room=room, updated_at__gte=recent).exclude(member=actor.persona).select_related("member")
         result = {
@@ -1089,6 +1122,13 @@ def team_messages(request, actor, room_id):
     return {"message": room_message_json(message, actor)}, 201
 
 
+@api("GET", org=True)
+def team_unread(request, actor):
+    """Total new messages across the rooms this person can open, for the badge on Team chat."""
+    scope = AccessScope(actor)
+    return {"unread": sum(unread_count(r, actor) for r in rooms_queryset() if scope.can_access_room(r))}
+
+
 @api("POST", org=True)
 def team_typing(request, actor, room_id):
     """The browser calls this every few seconds while someone types, so others can see who is writing."""
@@ -1100,14 +1140,24 @@ def team_typing(request, actor, room_id):
     return {"ok": True}
 
 
-@api("PATCH", org=True)
+@api("PATCH", "DELETE", org=True)
 def team_message_edit(request, actor, room_id, message_id):
-    """Change the text of a message. Your own, or anyone's up to your rank if you are an Admin or higher."""
+    """PATCH changes the text of your own message. DELETE removes yours, or a lower role's if you are a Manager or higher."""
     room = visible_room(actor, room_id)
     message = fetch(TeamMessage, message_id, "Message", room.messages.select_related("sender__role"))
+    if request.method == "DELETE":
+        if not can_delete_message(actor, message):
+            raise ApiError("You can delete your own messages. Managers and above can delete messages from lower roles.", 403)
+        now = timezone.now()
+        message.content, message.deleted_at, message.deleted_by_label, message.edited_at = "", now, actor.label, now
+        message.save(update_fields=["content", "deleted_at", "deleted_by_label", "edited_at"])
+        append_audit(actor, "team.message.delete", "team_room", room.pk, {
+            "room": room.name, "message": message.pk, "author": message.sender_label, "by_other": message.sender_id != actor.persona.pk,
+        })
+        return {"message": room_message_json(message, actor)}
     abuse.limit(actor, "edit")
     if not can_edit_message(actor, message):
-        raise ApiError("You can only edit your own messages. Admins and the Owner can edit others'.", 403)
+        raise ApiError("You can only edit your own messages.", 403)
     if not actor.can("rooms.post"):
         raise ApiError("Your role cannot post in rooms.", 403)
     content = text_field(body(request), "content", "Message", max_length=4000)
