@@ -1,0 +1,25 @@
+# Weekly pull requests that keep dependencies current. Each one runs CI before it can be merged.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker
+    directories: [/backend, /web]
+    schedule:
+      interval: weekly
+  - package-ecosystem: terraform
+    directories: [/infra/bootstrap, /infra/aws]
+    schedule:
+      interval: weekly

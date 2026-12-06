@@ -1,8 +1,0 @@
-# Everything for local work: the API, the tests and the legacy Streamlit app
--r requirements.txt
-streamlit
-ollama
-pytest
-pytest-django
-# Only needed to test S3 storage (DOCUTRUST_STORAGE=s3)
-django-storages[s3]>=1.14

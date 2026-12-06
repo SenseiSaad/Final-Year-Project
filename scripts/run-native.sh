@@ -9,10 +9,10 @@ if [ ! -d ".venv" ]; then
   echo "Creating Python virtual environment (.venv)..."
   python3 -m venv .venv
   if command -v uv >/dev/null 2>&1; then
-    uv pip install --python .venv/bin/python -r requirements-dev.txt
+    uv pip install --python .venv/bin/python -r backend/requirements-dev.txt
   else
     .venv/bin/pip install --upgrade pip
-    .venv/bin/pip install -r requirements-dev.txt
+    .venv/bin/pip install -r backend/requirements-dev.txt
   fi
 fi
 
@@ -33,7 +33,7 @@ if [ ! -f ".env" ] && [ -f ".env.example" ]; then
 fi
 
 # Non-blocking doctor report: optional Ollama absence does not stop the site
-.venv/bin/python doctor.py || echo "Required startup checks reported a problem. Review above."
+.venv/bin/python backend/doctor.py || echo "Required startup checks reported a problem. Review above."
 
 # Install the website packages on a fresh machine
 if [ ! -d "web/node_modules" ]; then
@@ -53,12 +53,12 @@ for port in 8300 3100; do
 done
 
 # Create or update the Django database
-.venv/bin/python manage.py migrate --noinput
+.venv/bin/python backend/manage.py migrate --noinput
 
 
 # Both servers are deliberately available only on this machine.
 # Django (backend API and admin) on 8300 avoids the system service already bound to 8000.
-.venv/bin/python manage.py runserver 127.0.0.1:8300 &
+.venv/bin/python backend/manage.py runserver 127.0.0.1:8300 &
 DJANGO_PID=$!
 # Stop Django and its auto-reloader child when the script exits
 trap 'pkill -P "$DJANGO_PID" 2>/dev/null; kill "$DJANGO_PID" 2>/dev/null' EXIT INT TERM

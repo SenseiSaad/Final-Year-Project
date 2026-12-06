@@ -1,0 +1,16 @@
+# Vercel fallback for the API (project Root Directory = backend). AWS ECS is the main host.
+/tests
+/data
+/media
+/static_collected
+/docker
+/Dockerfile
+/doctor.py
+*.sqlite3
+*.db
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.env
+.env.*

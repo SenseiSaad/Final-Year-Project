@@ -1,4 +1,4 @@
-# Python & virtual environment
+# ---- Python -------------------------------------------------------------------------------------
 .venv/
 venv/
 __pycache__/
@@ -7,21 +7,25 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Django & local SQLite databases
-static_collected/
-data/
+# ---- API runtime data (local database, uploads, collected static files) ------------------------
+/backend/data/
+/backend/media/
+/backend/static_collected/
 *.db
 *.db-wal
 *.db-shm
 *.sqlite3
 
-# Secrets & environment files
+# ---- Secrets ------------------------------------------------------------------------------------
 .env
 .env.local
 .env.*.local
 !.env.example
+*.pem
+*.tfvars
+!*.tfvars.example
 
-# Node, Next.js & Vercel
+# ---- Node, Next.js ------------------------------------------------------------------------------
 node_modules/
 .next/
 out/
@@ -33,21 +37,34 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
-# Frontend snapshot (OG) — local rollback copy, not part of the repo
-/og-frontend/
+# ---- Terraform ----------------------------------------------------------------------------------
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+.terraform.tfstate.lock.info
 
-# Local IDE, agent scratch & desktop launchers
+# ---- Local-only copies of old frontends (the originals are in git history, c9461c0) -------------
+/legacy/og-frontend/
+/legacy/original-frontend/
+
+# ---- Editors, agents and the sandbox's empty placeholder files ----------------------------------
 .ccode/
 .claude/
 .zcode/
-.vscode/
-.idea/
+.vscode
+.idea
+.mcp.json
 .DS_Store
 Thumbs.db
 *.desktop
-
-# Uploaded demo documents
-/media/
-
-# Saved copy of the original frontend (also in git history at c9461c0)
-/original-frontend/
+/.bash_profile
+/.bashrc
+/.gitconfig
+/.gitmodules
+/.profile
+/.ripgreprc
+/.zprofile
+/.zshrc
+/infra/aws/backend.hcl

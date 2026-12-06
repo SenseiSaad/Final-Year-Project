@@ -1,0 +1,108 @@
+{"id": "q000", "lang": "en", "question": "How many unused leave days can Engineering employees carry over into next year?", "doc": "doc-00-0", "answer": "5"}
+{"id": "q001", "lang": "ru", "question": "Engineering mein chhutti ki darkhwast kitne din pehle deni hoti hai?", "doc": "doc-00-0", "answer": "7"}
+{"id": "q002", "lang": "en", "question": "After how many days of sick leave does Engineering need a medical certificate?", "doc": "doc-00-0", "answer": "2"}
+{"id": "q003", "lang": "en", "question": "How many unused leave days can Sales employees carry over into next year?", "doc": "doc-00-1", "answer": "3"}
+{"id": "q004", "lang": "ru", "question": "Sales mein chhutti ki darkhwast kitne din pehle deni hoti hai?", "doc": "doc-00-1", "answer": "3"}
+{"id": "q005", "lang": "ru", "question": "Sales mein kitne din ki bimari ki chhutti ke baad medical certificate chahiye?", "doc": "doc-00-1", "answer": "3"}
+{"id": "q006", "lang": "en", "question": "How many unused leave days can Finance employees carry over into next year?", "doc": "doc-00-2", "answer": "7"}
+{"id": "q007", "lang": "ru", "question": "Finance mein chhutti ki darkhwast kitne din pehle deni hoti hai?", "doc": "doc-00-2", "answer": "10"}
+{"id": "q008", "lang": "en", "question": "After how many days of sick leave does Finance need a medical certificate?", "doc": "doc-00-2", "answer": "4"}
+{"id": "q009", "lang": "en", "question": "Above what amount do Engineering travel expenses need approval before booking?", "doc": "doc-01-0", "answer": "20"}
+{"id": "q010", "lang": "ru", "question": "Engineering ke staff ko safar se wapsi ke baad kitne din mein receipts jama karwani hoti hain?", "doc": "doc-01-0", "answer": "14"}
+{"id": "q011", "lang": "ru", "question": "Engineering ke liye hotel ka ek raat ka zyada se zyada kharcha kitna hai?", "doc": "doc-01-0", "answer": "18"}
+{"id": "q012", "lang": "en", "question": "Above what amount do Sales travel expenses need approval before booking?", "doc": "doc-01-1", "answer": "15"}
+{"id": "q013", "lang": "ru", "question": "Sales ke staff ko safar se wapsi ke baad kitne din mein receipts jama karwani hoti hain?", "doc": "doc-01-1", "answer": "10"}
+{"id": "q014", "lang": "en", "question": "What is the nightly hotel cap for Sales?", "doc": "doc-01-1", "answer": "15"}
+{"id": "q015", "lang": "en", "question": "Above what amount do Finance travel expenses need approval before booking?", "doc": "doc-01-2", "answer": "30"}
+{"id": "q016", "lang": "ru", "question": "Finance ke staff ko safar se wapsi ke baad kitne din mein receipts jama karwani hoti hain?", "doc": "doc-01-2", "answer": "7"}
+{"id": "q017", "lang": "ru", "question": "Finance ke liye hotel ka ek raat ka zyada se zyada kharcha kitna hai?", "doc": "doc-01-2", "answer": "22"}
+{"id": "q018", "lang": "en", "question": "How many days a week can Engineering employees work from home?", "doc": "doc-02-0", "answer": "3"}
+{"id": "q019", "lang": "ru", "question": "Engineering ke remote workers ko chat par kitne baje tak dastiyab rehna hota hai?", "doc": "doc-02-0", "answer": "4"}
+{"id": "q020", "lang": "en", "question": "How often must Engineering remote work approval be renewed?", "doc": "doc-02-0", "answer": "6"}
+{"id": "q021", "lang": "en", "question": "How many days a week can Sales employees work from home?", "doc": "doc-02-1", "answer": "2"}
+{"id": "q022", "lang": "ru", "question": "Sales ke remote workers ko chat par kitne baje tak dastiyab rehna hota hai?", "doc": "doc-02-1", "answer": "5"}
+{"id": "q023", "lang": "ru", "question": "Sales mein ghar se kaam ki manzoori har kitne mahine baad dobara leni hoti hai?", "doc": "doc-02-1", "answer": "3"}
+{"id": "q024", "lang": "en", "question": "How many days a week can Finance employees work from home?", "doc": "doc-02-2", "answer": "1"}
+{"id": "q025", "lang": "ru", "question": "Finance ke remote workers ko chat par kitne baje tak dastiyab rehna hota hai?", "doc": "doc-02-2", "answer": "6"}
+{"id": "q026", "lang": "en", "question": "How often must Finance remote work approval be renewed?", "doc": "doc-02-2", "answer": "12"}
+{"id": "q027", "lang": "en", "question": "What is the minimum password length in Engineering?", "doc": "doc-03-0", "answer": "14"}
+{"id": "q028", "lang": "ru", "question": "Engineering ke laptops kitne minute kharab rehne ke baad khud lock ho jate hain?", "doc": "doc-03-0", "answer": "5"}
+{"id": "q029", "lang": "ru", "question": "Engineering ka gum shuda device IT ko kitne ghanton mein batana zaroori hai?", "doc": "doc-03-0", "answer": "2"}
+{"id": "q030", "lang": "en", "question": "What is the minimum password length in Sales?", "doc": "doc-03-1", "answer": "12"}
+{"id": "q031", "lang": "ru", "question": "Sales ke laptops kitne minute kharab rehne ke baad khud lock ho jate hain?", "doc": "doc-03-1", "answer": "10"}
+{"id": "q032", "lang": "en", "question": "Within how many hours must a lost Sales device be reported?", "doc": "doc-03-1", "answer": "4"}
+{"id": "q033", "lang": "en", "question": "What is the minimum password length in Finance?", "doc": "doc-03-2", "answer": "16"}
+{"id": "q034", "lang": "ru", "question": "Finance ke laptops kitne minute kharab rehne ke baad khud lock ho jate hain?", "doc": "doc-03-2", "answer": "3"}
+{"id": "q035", "lang": "ru", "question": "Finance ka gum shuda device IT ko kitne ghanton mein batana zaroori hai?", "doc": "doc-03-2", "answer": "1"}
+{"id": "q036", "lang": "en", "question": "What must Engineering visitors wear in the warehouse?", "doc": "doc-04-0", "answer": null}
+{"id": "q037", "lang": "ru", "question": "Engineering ke staff se jure forklift hadsay ki ittila kitne minute mein deni hai?", "doc": "doc-04-0", "answer": "30"}
+{"id": "q038", "lang": "en", "question": "How often are warehouse fire drills held for Engineering?", "doc": "doc-04-0", "answer": "6"}
+{"id": "q039", "lang": "en", "question": "What must Sales visitors wear in the warehouse?", "doc": "doc-04-1", "answer": null}
+{"id": "q040", "lang": "ru", "question": "Sales ke staff se jure forklift hadsay ki ittila kitne minute mein deni hai?", "doc": "doc-04-1", "answer": "15"}
+{"id": "q041", "lang": "ru", "question": "Sales ke liye warehouse mein fire drill kitne mahine baad hoti hai?", "doc": "doc-04-1", "answer": "4"}
+{"id": "q042", "lang": "en", "question": "What must Finance visitors wear in the warehouse?", "doc": "doc-04-2", "answer": null}
+{"id": "q043", "lang": "ru", "question": "Finance ke staff se jure forklift hadsay ki ittila kitne minute mein deni hai?", "doc": "doc-04-2", "answer": "60"}
+{"id": "q044", "lang": "en", "question": "How often are warehouse fire drills held for Finance?", "doc": "doc-04-2", "answer": "3"}
+{"id": "q045", "lang": "en", "question": "Above what amount must Engineering get three quotations?", "doc": "doc-05-0", "answer": "5"}
+{"id": "q046", "lang": "ru", "question": "Engineering ke purchase orders ki manzoori kitne working din mein hoti hai?", "doc": "doc-05-0", "answer": "3"}
+{"id": "q047", "lang": "ru", "question": "Engineering ke naye vendors ka due diligence form kitne saal tak mu'tabar rehta hai?", "doc": "doc-05-0", "answer": "2"}
+{"id": "q048", "lang": "en", "question": "Above what amount must Sales get three quotations?", "doc": "doc-05-1", "answer": "3"}
+{"id": "q049", "lang": "ru", "question": "Sales ke purchase orders ki manzoori kitne working din mein hoti hai?", "doc": "doc-05-1", "answer": "5"}
+{"id": "q050", "lang": "en", "question": "How long is a vendor due diligence form valid for Sales?", "doc": "doc-05-1", "answer": "1"}
+{"id": "q051", "lang": "en", "question": "Above what amount must Finance get three quotations?", "doc": "doc-05-2", "answer": "10"}
+{"id": "q052", "lang": "ru", "question": "Finance ke purchase orders ki manzoori kitne working din mein hoti hai?", "doc": "doc-05-2", "answer": "2"}
+{"id": "q053", "lang": "ru", "question": "Finance ke naye vendors ka due diligence form kitne saal tak mu'tabar rehta hai?", "doc": "doc-05-2", "answer": "3"}
+{"id": "q054", "lang": "en", "question": "On which day do new Engineering hires get their laptop and accounts?", "doc": "doc-06-0", "answer": "1"}
+{"id": "q055", "lang": "ru", "question": "Engineering ke naye logon ko security training kitne hafton mein mukammal karni hoti hai?", "doc": "doc-06-0", "answer": "2"}
+{"id": "q056", "lang": "en", "question": "How long is the probation period in Engineering?", "doc": "doc-06-0", "answer": "3"}
+{"id": "q057", "lang": "en", "question": "On which day do new Sales hires get their laptop and accounts?", "doc": "doc-06-1", "answer": "2"}
+{"id": "q058", "lang": "ru", "question": "Sales ke naye logon ko security training kitne hafton mein mukammal karni hoti hai?", "doc": "doc-06-1", "answer": "3"}
+{"id": "q059", "lang": "ru", "question": "Sales mein probation ka arsa kitne mahine ka hai?", "doc": "doc-06-1", "answer": "6"}
+{"id": "q060", "lang": "en", "question": "On which day do new Finance hires get their laptop and accounts?", "doc": "doc-06-2", "answer": "1"}
+{"id": "q061", "lang": "ru", "question": "Finance ke naye logon ko security training kitne hafton mein mukammal karni hoti hai?", "doc": "doc-06-2", "answer": "4"}
+{"id": "q062", "lang": "en", "question": "How long is the probation period in Finance?", "doc": "doc-06-2", "answer": "3"}
+{"id": "q063", "lang": "en", "question": "How often are Engineering performance reviews held?", "doc": "doc-07-0", "answer": "6"}
+{"id": "q064", "lang": "ru", "question": "Engineering mein review meeting ke kitne din baad rating batai jati hai?", "doc": "doc-07-0", "answer": "5"}
+{"id": "q065", "lang": "ru", "question": "Engineering ka mulazim rating ke khilaf kitne working din mein appeal kar sakta hai?", "doc": "doc-07-0", "answer": "10"}
+{"id": "q066", "lang": "en", "question": "How often are Sales performance reviews held?", "doc": "doc-07-1", "answer": "12"}
+{"id": "q067", "lang": "ru", "question": "Sales mein review meeting ke kitne din baad rating batai jati hai?", "doc": "doc-07-1", "answer": "7"}
+{"id": "q068", "lang": "en", "question": "How long does an Sales employee have to appeal a rating?", "doc": "doc-07-1", "answer": "5"}
+{"id": "q069", "lang": "en", "question": "How often are Finance performance reviews held?", "doc": "doc-07-2", "answer": "6"}
+{"id": "q070", "lang": "ru", "question": "Finance mein review meeting ke kitne din baad rating batai jati hai?", "doc": "doc-07-2", "answer": "3"}
+{"id": "q071", "lang": "ru", "question": "Finance ka mulazim rating ke khilaf kitne working din mein appeal kar sakta hai?", "doc": "doc-07-2", "answer": "7"}
+{"id": "q072", "lang": "en", "question": "What percentage of the hourly rate is Engineering overtime paid at?", "doc": "doc-08-0", "answer": "150"}
+{"id": "q073", "lang": "ru", "question": "Engineering ke staff mahine mein zyada se zyada kitne ghante overtime kar sakte hain?", "doc": "doc-08-0", "answer": "20"}
+{"id": "q074", "lang": "en", "question": "By which day of the month are Engineering overtime claims due?", "doc": "doc-08-0", "answer": "5"}
+{"id": "q075", "lang": "en", "question": "What percentage of the hourly rate is Sales overtime paid at?", "doc": "doc-08-1", "answer": "200"}
+{"id": "q076", "lang": "ru", "question": "Sales ke staff mahine mein zyada se zyada kitne ghante overtime kar sakte hain?", "doc": "doc-08-1", "answer": "30"}
+{"id": "q077", "lang": "ru", "question": "Sales mein overtime ke claims agle mahine ki kitni tarikh tak jama hone chahiye?", "doc": "doc-08-1", "answer": "3"}
+{"id": "q078", "lang": "en", "question": "What percentage of the hourly rate is Finance overtime paid at?", "doc": "doc-08-2", "answer": "175"}
+{"id": "q079", "lang": "ru", "question": "Finance ke staff mahine mein zyada se zyada kitne ghante overtime kar sakte hain?", "doc": "doc-08-2", "answer": "25"}
+{"id": "q080", "lang": "en", "question": "By which day of the month are Finance overtime claims due?", "doc": "doc-08-2", "answer": "7"}
+{"id": "q081", "lang": "en", "question": "How often are Engineering laptops replaced?", "doc": "doc-09-0", "answer": "3"}
+{"id": "q082", "lang": "ru", "question": "Engineering mein kharab hone wale saman ki ittila helpdesk ko kitne din mein deni hai?", "doc": "doc-09-0", "answer": "2"}
+{"id": "q083", "lang": "ru", "question": "Engineering chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?", "doc": "doc-09-0", "answer": null}
+{"id": "q084", "lang": "en", "question": "How often are Sales laptops replaced?", "doc": "doc-09-1", "answer": "4"}
+{"id": "q085", "lang": "ru", "question": "Sales mein kharab hone wale saman ki ittila helpdesk ko kitne din mein deni hai?", "doc": "doc-09-1", "answer": "1"}
+{"id": "q086", "lang": "en", "question": "How many days after the last day must Sales leavers return equipment?", "doc": "doc-09-1", "answer": "2"}
+{"id": "q087", "lang": "en", "question": "How often are Finance laptops replaced?", "doc": "doc-09-2", "answer": "3"}
+{"id": "q088", "lang": "ru", "question": "Finance mein kharab hone wale saman ki ittila helpdesk ko kitne din mein deni hai?", "doc": "doc-09-2", "answer": "3"}
+{"id": "q089", "lang": "ru", "question": "Finance chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?", "doc": "doc-09-2", "answer": "1"}
+{"id": "q090", "lang": "en", "question": "What is the yearly training budget per Engineering employee?", "doc": "doc-10-0", "answer": "60"}
+{"id": "q091", "lang": "ru", "question": "Engineering mein training ki darkhwast course se kitne hafte pehle deni hoti hai?", "doc": "doc-10-0", "answer": "4"}
+{"id": "q092", "lang": "en", "question": "Within how many months of paid training must Engineering leavers repay part of the fee?", "doc": "doc-10-0", "answer": "12"}
+{"id": "q093", "lang": "en", "question": "What is the yearly training budget per Sales employee?", "doc": "doc-10-1", "answer": "40"}
+{"id": "q094", "lang": "ru", "question": "Sales mein training ki darkhwast course se kitne hafte pehle deni hoti hai?", "doc": "doc-10-1", "answer": "2"}
+{"id": "q095", "lang": "ru", "question": "Sales ka mulazim paid training ke kitne mahine ke andar chhore to fees ka hissa wapas karta hai?", "doc": "doc-10-1", "answer": "6"}
+{"id": "q096", "lang": "en", "question": "What is the yearly training budget per Finance employee?", "doc": "doc-10-2", "answer": "50"}
+{"id": "q097", "lang": "ru", "question": "Finance mein training ki darkhwast course se kitne hafte pehle deni hoti hai?", "doc": "doc-10-2", "answer": "3"}
+{"id": "q098", "lang": "en", "question": "Within how many months of paid training must Finance leavers repay part of the fee?", "doc": "doc-10-2", "answer": "9"}
+{"id": "q099", "lang": "en", "question": "What must Engineering visitors do at reception?", "doc": "doc-11-0", "answer": null}
+{"id": "q100", "lang": "ru", "question": "Engineering ke meeting rooms kitne hafte pehle book ho sakte hain?", "doc": "doc-11-0", "answer": "4"}
+{"id": "q101", "lang": "ru", "question": "Engineering ki manzil ki safai kitne din baad hoti hai?", "doc": "doc-11-0", "answer": "1"}
+{"id": "q102", "lang": "en", "question": "What must Sales visitors do at reception?", "doc": "doc-11-1", "answer": null}
+{"id": "q103", "lang": "ru", "question": "Sales ke meeting rooms kitne hafte pehle book ho sakte hain?", "doc": "doc-11-1", "answer": "2"}
+{"id": "q104", "lang": "en", "question": "How often is the Sales floor cleaned?", "doc": "doc-11-1", "answer": "2"}
+{"id": "q105", "lang": "en", "question": "What must Finance visitors do at reception?", "doc": "doc-11-2", "answer": null}
+{"id": "q106", "lang": "ru", "question": "Finance ke meeting rooms kitne hafte pehle book ho sakte hain?", "doc": "doc-11-2", "answer": "6"}
+{"id": "q107", "lang": "ru", "question": "Finance ki manzil ki safai kitne din baad hoti hai?", "doc": "doc-11-2", "answer": "1"}

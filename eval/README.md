@@ -5,8 +5,8 @@ Everything here supports the proposal's testing and results sections. All data i
 
 ```bash
 .venv/bin/python eval/build_dataset.py      # rebuild eval/data
-.venv/bin/python manage.py eval_run          # run every evaluation that can run on this machine
-.venv/bin/python manage.py eval_run --only isolation
+.venv/bin/python backend/manage.py eval_run          # run every evaluation that can run on this machine
+.venv/bin/python backend/manage.py eval_run --only isolation
 ```
 
 Results are written to `eval/results/*.json`. An evaluation that needs something missing says "not run" rather than
@@ -22,8 +22,8 @@ printing a made-up number.
 | `models` | First 12 questions with a numeric answer | Local versus hosted comparison (RQ5) | First-token time, total time and whether the expected number appears in each reachable model's answer. |
 
 ## Run these on your own machine
-- **Hybrid retrieval** (and Roman Urdu against English documents, RQ1): `DOCUTRUST_EMBED_MODEL_EVAL=nomic-embed-text .venv/bin/python manage.py eval_run --only retrieval`. nomic-embed-text is English-focused; a multilingual model such as `bge-m3` is the fairer test for Roman Urdu.
-- **Local versus Gemini timing** needs Ollama running, and for Gemini `DOCUTRUST_GEMINI_API_KEY` set: `.venv/bin/python manage.py eval_run --only models --cloud`. Without `--cloud` only the local model is tried, because cloud providers receive the synthetic questions and passages. It is not part of a plain `eval_run`.
+- **Hybrid retrieval** (and Roman Urdu against English documents, RQ1): `DOCUTRUST_EMBED_MODEL_EVAL=gemini: .venv/bin/python backend/manage.py eval_run --only retrieval` (Gemini embeddings) or `DOCUTRUST_EMBED_MODEL_EVAL=nomic-embed-text ...` (Ollama). nomic-embed-text is English-focused; a multilingual model such as `bge-m3` is the fairer test for Roman Urdu.
+- **Local versus Gemini timing** needs Ollama running, and for Gemini `DOCUTRUST_GEMINI_API_KEY` set: `.venv/bin/python backend/manage.py eval_run --only models --cloud`. Without `--cloud` only the local model is tried, because cloud providers receive the synthetic questions and passages. It is not part of a plain `eval_run`.
 - **Load test**: `eval/locustfile.py` (needs `pip install locust`; instructions at the top of the file).
 - **Usability**: `eval/sus_questionnaire.md`, then `eval/sus_score.py`.
 - **Security scan**: run OWASP ZAP against `http://127.0.0.1:8300` by hand and keep its report with your results.

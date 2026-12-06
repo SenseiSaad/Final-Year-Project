@@ -324,6 +324,7 @@ export type Room = {
   created_by: string;
   can_manage: boolean;
   unread: number;
+  mentions: number;
 };
 export type RoleRef = { code: string; name: string; rank?: number };
 export type RoomMessage = {

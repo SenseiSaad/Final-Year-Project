@@ -1,0 +1,18 @@
+# Only the API code goes into the image (see Dockerfile). Everything else stays out.
+.venv
+.env
+.env.*
+**/__pycache__
+**/*.pyc
+.pytest_cache
+data
+media
+static_collected
+tests
+api
+vercel.json
+.vercelignore
+doctor.py
+requirements-dev.txt
+*.sqlite3
+*.db

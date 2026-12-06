@@ -109,7 +109,8 @@ function TeamScreen({ boot }: { boot: Bootstrap }) {
                   {room.scope === "workspace" ? <Hash className="size-4 shrink-0" strokeWidth={1.5} /> : <Lock className="size-4 shrink-0" strokeWidth={1.5} />}
                   <span className="truncate">{room.name}</span>
                   {room.unread > 0 && room.id !== active?.id && (
-                    <span className="ml-auto min-w-5 rounded-full bg-ink px-1.5 text-center text-[12px] font-medium leading-5 text-on-ink" aria-label={`${room.unread} new`}>
+                    <span className="ml-auto min-w-5 rounded-full bg-ink px-1.5 text-center text-[12px] font-medium leading-5 text-on-ink" aria-label={room.mentions ? `${room.unread} new, ${room.mentions} mention you` : `${room.unread} new`}>
+                      {room.mentions ? "@ " : ""}
                       {room.unread > 99 ? "99+" : room.unread}
                     </span>
                   )}

@@ -41,7 +41,7 @@ import { Avatar } from "./ui";
 import { useWorkspace } from "./WorkspaceContext";
 import { useWorkspaceSearch } from "./WorkspaceSearch";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; show: boolean; badge?: number };
+type NavItem = { href: string; label: string; icon: LucideIcon; show: boolean; badge?: number; mention?: boolean };
 
 const subscribe = () => () => {};
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
@@ -52,13 +52,13 @@ function useNav(): NavItem[][] {
   // Personal accounts have no team, so team features are not offered
   const org = boot?.workspace.kind !== "solo";
   // New team messages since the rooms were last opened, shown beside Team chat
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState({ unread: 0, mentions: 0 });
   useEffect(() => {
     if (!boot || !org) return;
     let stop = false;
     const check = () => {
       if (document.visibilityState !== "visible") return;
-      request<{ unread: number }>("/rooms/unread/").then((r) => !stop && setUnread(r.unread)).catch(() => undefined);
+      request<{ unread: number; mentions: number }>("/rooms/unread/").then((r) => !stop && setUnread(r)).catch(() => undefined);
     };
     check();
     const timer = window.setInterval(check, 20_000);
@@ -71,7 +71,7 @@ function useNav(): NavItem[][] {
     [
       { href: "/workspace", label: "Overview", icon: LayoutGrid, show: true },
       { href: "/workspace/chat", label: "AI chat", icon: MessageSquare, show: true },
-      { href: "/workspace/team", label: "Team chat", icon: MessagesSquare, show: org, badge: unread },
+      { href: "/workspace/team", label: "Team chat", icon: MessagesSquare, show: org, badge: unread.unread, mention: unread.mentions > 0 },
       { href: "/workspace/documents", label: "Documents", icon: FileText, show: true },
       { href: "/workspace/shared", label: "Shared with me", icon: Share2, show: true },
     ],
@@ -132,6 +132,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
                 {item.label}
                 {!!item.badge && !isActive(item.href) && (
                   <span className="ml-auto min-w-5 rounded-full bg-ink px-1.5 text-center text-[12px] font-medium leading-5 text-on-ink" aria-label={`${item.badge} new`}>
+                    {item.mention ? "@ " : ""}
                     {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 )}

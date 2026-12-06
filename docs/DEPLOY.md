@@ -1,4 +1,7 @@
-# Deploying DocuTrust AI on Vercel and Neon
+# Deploying DocuTrust AI on Vercel and Neon (fallback)
+
+> The main deployment is AWS (ECS Fargate, ALB, S3): see [infra/README.md](../infra/README.md). This page keeps the
+> free Vercel setup working as a fallback. The API project's **Root Directory is now `backend`**.
 
 Two Vercel projects from this one repository, and one Neon database.
 
@@ -6,7 +9,7 @@ Two Vercel projects from this one repository, and one Neon database.
 Browser ──► Vercel project "web"  (Next.js, folder web/)
                  │  src/proxy.ts forwards /api/workspace/* and adds the shared secret
                  ▼
-            Vercel project "api"  (Django as one Python function, api/index.py)
+            Vercel project "api"  (Django as one Python function, backend/api/index.py)
                  │
                  ▼
             Neon Postgres  (accounts, documents, search index, audit log, uploaded files)
@@ -23,7 +26,7 @@ The browser only talks to the website, so sign-in cookies are first-party and th
 3. Create the tables, from your own machine, with the **direct** string:
 
 ```bash
-DATABASE_URL='postgresql://…direct…?sslmode=require' .venv/bin/python manage.py migrate
+DATABASE_URL='postgresql://…direct…?sslmode=require' .venv/bin/python backend/manage.py migrate
 ```
 
 Run this again after any release that adds a migration. Vercel never runs it for you.
@@ -42,7 +45,7 @@ New Project → import the repository.
 
 | Setting | Value |
 | --- | --- |
-| Root Directory | `.` (the repository root) |
+| Root Directory | `backend` |
 | Framework Preset | Other |
 
 Environment variables:
@@ -134,7 +137,7 @@ the streaming endpoint and deletes the workspace. Every line should say `ok`.
 ## Local development is unchanged
 
 With no `DATABASE_URL` the API uses a SQLite file, and uploads go to the `media/` folder. To try Postgres locally, set
-`DATABASE_URL` in `.env` and run `python manage.py migrate`.
+`DATABASE_URL` in `.env` and run `python backend/manage.py migrate`.
 
 ## Self-hosting
 

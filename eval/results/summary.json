@@ -1,21 +1,176 @@
 {
+  "retrieval": {
+    "documents": 36,
+    "modes": [
+      {
+        "mode": "keyword (BM25 only)",
+        "by_language": {
+          "en": {
+            "questions": 54,
+            "top3_precision_pct": 100.0,
+            "mrr": 1.0
+          },
+          "ru": {
+            "questions": 54,
+            "top3_precision_pct": 85.2,
+            "mrr": 0.852
+          }
+        },
+        "overall": {
+          "questions": 108,
+          "top3_precision_pct": 92.6,
+          "mrr": 0.926
+        },
+        "misses_sample": [
+          {
+            "id": "q001",
+            "question": "Engineering mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
+            "expected": "doc-00-0",
+            "got": []
+          },
+          {
+            "id": "q004",
+            "question": "Sales mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
+            "expected": "doc-00-1",
+            "got": []
+          },
+          {
+            "id": "q007",
+            "question": "Finance mein chhutti ki darkhwast kitne din pehle deni hoti hai?",
+            "expected": "doc-00-2",
+            "got": []
+          },
+          {
+            "id": "q023",
+            "question": "Sales mein ghar se kaam ki manzoori har kitne mahine baad dobara leni hoti hai?",
+            "expected": "doc-02-1",
+            "got": []
+          },
+          {
+            "id": "q083",
+            "question": "Engineering chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?",
+            "expected": "doc-09-0",
+            "got": []
+          },
+          {
+            "id": "q089",
+            "question": "Finance chorne wale ko aakhri din ke kitne din baad tak saman wapas karna hota hai?",
+            "expected": "doc-09-2",
+            "got": []
+          },
+          {
+            "id": "q101",
+            "question": "Engineering ki manzil ki safai kitne din baad hoti hai?",
+            "expected": "doc-11-0",
+            "got": []
+          },
+          {
+            "id": "q107",
+            "question": "Finance ki manzil ki safai kitne din baad hoti hai?",
+            "expected": "doc-11-2",
+            "got": []
+          }
+        ]
+      },
+      {
+        "mode": "hybrid 70/30 with gemini:",
+        "by_language": {
+          "en": {
+            "questions": 54,
+            "top3_precision_pct": 100.0,
+            "mrr": 1.0
+          },
+          "ru": {
+            "questions": 54,
+            "top3_precision_pct": 100.0,
+            "mrr": 1.0
+          }
+        },
+        "overall": {
+          "questions": 108,
+          "top3_precision_pct": 100.0,
+          "mrr": 1.0
+        },
+        "misses_sample": []
+      }
+    ],
+    "seconds": 155.3
+  },
+  "intent": {
+    "messages": 180,
+    "accuracy_pct": 100.0,
+    "accuracy_by_language_pct": {
+      "en": 100.0,
+      "ru": 100.0
+    },
+    "normal_questions": 80,
+    "normal_with_no_false_action_pct": 100.0,
+    "confusion": {
+      "meeting -> meeting": 50,
+      "leave -> leave": 50,
+      "none -> none": 80
+    },
+    "failures_sample": [],
+    "note": "Detection uses fixed rules, not a language model. Results show those rules on template-written messages.",
+    "seconds": 0.0
+  },
+  "moderation": {
+    "messages": 80,
+    "precision_pct": 100.0,
+    "recall_pct": 100.0,
+    "kind_correct_of_flagged_pct": 100.0,
+    "false_alarms": 0,
+    "missed": 0,
+    "errors_sample": [],
+    "seconds": 0.0
+  },
+  "attendance": {
+    "person_months": 72,
+    "correct_pct": 100.0,
+    "wrong": [],
+    "accounts_frozen": {
+      "Person 2": "2026-04",
+      "Person 1": "2026-05",
+      "Person 3": "2026-05",
+      "Person 5": "2026-05",
+      "Person 6": "2026-08",
+      "Person 4": "2026-09"
+    },
+    "note": "Absences are counted with the same business-day function the workspace uses; expected values come from the generator.",
+    "seconds": 0.0
+  },
+  "isolation": {
+    "attempts": 45,
+    "breaches": 0,
+    "breach_rate_pct": 0.0,
+    "leaks": [],
+    "covers": "search, open, download, versions, shared-file, edit, delete, chat retrieval and share creation across workspaces, and a member against a restricted document",
+    "seconds": 14.8
+  },
   "models": {
     "questions": 12,
     "providers": [
       {
         "provider": "local",
-        "result": "not run: Ollama is not reachable at http://127.0.0.1:11434."
+        "model": "smollm2:135m",
+        "answered": 9,
+        "median_first_token_s": 0.37,
+        "median_total_s": 1.93,
+        "contains_expected_value_pct": 77.8
       },
       {
         "provider": "gemini",
-        "result": "not run: cloud providers need --cloud (questions and passages are sent to the provider)"
+        "model": "gemini-3.5-flash-lite",
+        "answered": 9,
+        "median_first_token_s": 1.82,
+        "median_total_s": 1.93,
+        "contains_expected_value_pct": 100.0
       },
       {
         "provider": "hosted",
         "result": "not run: Set DOCUTRUST_HOSTED_BASE_URL, DOCUTRUST_HOSTED_API_KEY and DOCUTRUST_HOSTED_MODEL on the Django server."
       }
     ],
-    "note": "not run: no model was reachable from this machine",
-    "seconds": 0.0
+    "seconds": 42.0
   }
 }

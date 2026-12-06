@@ -1,0 +1,4 @@
+# Local development and CI: the API's packages plus the test tools
+-r requirements.txt
+pytest
+pytest-django

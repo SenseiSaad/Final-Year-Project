@@ -1,0 +1,80 @@
+{"text": "My pin is on the board", "expected": [], "id": "s000"}
+{"text": "Zip code 54000 is Lahore Cantt", "expected": [], "id": "s001"}
+{"text": "Invoice 20260451 was paid on 12/05/2026", "expected": [], "id": "s002"}
+{"text": "my password is 32Imrn9", "expected": ["a password or secret"], "id": "s003"}
+{"text": "Reset the token on the printer", "expected": [], "id": "s004"}
+{"text": "Here is the key sk-uzhKv5ONIghEXY5zJldyWoW6U9Ar9VHk", "expected": ["an API key or token"], "id": "s005"}
+{"text": "Join the call at 10:30", "expected": [], "id": "s006"}
+{"text": "Order number 202611301234", "expected": [], "id": "s007"}
+{"text": "my password is 3h4hbZ9", "expected": ["a password or secret"], "id": "s008"}
+{"text": "Here is the key sk-PufitizDBqQwh9u318kVo7ijfRx1kfIO", "expected": ["an API key or token"], "id": "s009"}
+{"text": "Here is the key sk-pEVWuoyVXfGHuSuFKeWGyU3f2MZ7QJl3", "expected": ["an API key or token"], "id": "s010"}
+{"text": "my password is incorrect again", "expected": [], "id": "s011"}
+{"text": "How do I change my password?", "expected": [], "id": "s012"}
+{"text": "card 4642323626719910 exp 12/28", "expected": ["a payment card number"], "id": "s013"}
+{"text": "Send the report by Friday", "expected": [], "id": "s014"}
+{"text": "The pin board needs new pins", "expected": [], "id": "s015"}
+{"text": "the login password: 827E6Qaq!", "expected": ["a password or secret"], "id": "s016"}
+{"text": "my password is rEv6Oz9", "expected": ["a password or secret"], "id": "s017"}
+{"text": "Bring your CNIC to reception tomorrow", "expected": [], "id": "s018"}
+{"text": "Here is the key sk-fsYIEmUTWEI8SvyUpeDKHMoUwjyxm3o5", "expected": ["an API key or token"], "id": "s019"}
+{"text": "Room 12-345 is booked", "expected": [], "id": "s020"}
+{"text": "Here is the key sk-TOfW4cyXWuXynyK9KsTsgaeZpKt0VCsi", "expected": ["an API key or token"], "id": "s021"}
+{"text": "cnic 62196-7588364-3", "expected": ["a national ID number (CNIC)"], "id": "s022"}
+{"text": "The card reader is broken", "expected": [], "id": "s023"}
+{"text": "Passwords are stored hashed", "expected": [], "id": "s024"}
+{"text": "Please share the slides", "expected": [], "id": "s025"}
+{"text": "the login password: Y14xLFe7!", "expected": ["a password or secret"], "id": "s026"}
+{"text": "Thanks, see you soon", "expected": [], "id": "s027"}
+{"text": "cnic 32621-1185852-1", "expected": ["a national ID number (CNIC)"], "id": "s028"}
+{"text": "the login password: POZeSdXn!", "expected": ["a password or secret"], "id": "s029"}
+{"text": "Plan for 2026-12-24", "expected": [], "id": "s030"}
+{"text": "We use two-factor tokens for the VPN", "expected": [], "id": "s031"}
+{"text": "The keys are on the hook by the door", "expected": [], "id": "s032"}
+{"text": "my password is phacj89", "expected": ["a password or secret"], "id": "s033"}
+{"text": "my password is XIbWSN9", "expected": ["a password or secret"], "id": "s034"}
+{"text": "cnic 19832-4120073-9", "expected": ["a national ID number (CNIC)"], "id": "s035"}
+{"text": "The password policy needs 12 characters", "expected": [], "id": "s036"}
+{"text": "Leave 5 days of notice", "expected": [], "id": "s037"}
+{"text": "Here is the key sk-R22ILQDvZYlQ4nYP7h8Xape2j5pl4Elo", "expected": ["an API key or token"], "id": "s038"}
+{"text": "Ticket 55555 is open", "expected": [], "id": "s039"}
+{"text": "Here is the key sk-jd3wPmxCkx99CBZ5EtMlc5jb3W9qa0ai", "expected": ["an API key or token"], "id": "s040"}
+{"text": "card 4497219169271150 exp 12/28", "expected": ["a payment card number"], "id": "s041"}
+{"text": "Is the card payment page working?", "expected": [], "id": "s042"}
+{"text": "card 4845682006971549 exp 12/28", "expected": ["a payment card number"], "id": "s043"}
+{"text": "the login password: Relm3ptr!", "expected": ["a password or secret"], "id": "s044"}
+{"text": "my password is 2P4Icc9", "expected": ["a password or secret"], "id": "s045"}
+{"text": "my password is 1nrb899", "expected": ["a password or secret"], "id": "s046"}
+{"text": "Tokens expire after one hour", "expected": [], "id": "s047"}
+{"text": "the login password: SDWqxGMq!", "expected": ["a password or secret"], "id": "s048"}
+{"text": "cnic 78735-9834986-5", "expected": ["a national ID number (CNIC)"], "id": "s049"}
+{"text": "Secret santa is on Friday", "expected": [], "id": "s050"}
+{"text": "card 4062636408557583 exp 12/28", "expected": ["a payment card number"], "id": "s051"}
+{"text": "cnic 44478-3036534-7", "expected": ["a national ID number (CNIC)"], "id": "s052"}
+{"text": "card 4676643063948220 exp 12/28", "expected": ["a payment card number"], "id": "s053"}
+{"text": "Meeting at 3pm in room 4", "expected": [], "id": "s054"}
+{"text": "Budget for Q3 is PKR 4,500,000", "expected": [], "id": "s055"}
+{"text": "cnic 40529-2772165-4", "expected": ["a national ID number (CNIC)"], "id": "s056"}
+{"text": "the login password: 7LRtW4S0!", "expected": ["a password or secret"], "id": "s057"}
+{"text": "Call me on 0300-1234567 later", "expected": [], "id": "s058"}
+{"text": "the login password: QE5CGOe1!", "expected": ["a password or secret"], "id": "s059"}
+{"text": "Here is the key sk-1p5jBdeMGSbVfwbZzoYfe8C6dQcS2hjU", "expected": ["an API key or token"], "id": "s060"}
+{"text": "Version 2.4.1 ships next week", "expected": [], "id": "s061"}
+{"text": "card 4237027417630506 exp 12/28", "expected": ["a payment card number"], "id": "s062"}
+{"text": "Weekly sync notes attached", "expected": [], "id": "s063"}
+{"text": "cnic 65987-6206010-6", "expected": ["a national ID number (CNIC)"], "id": "s064"}
+{"text": "Barcode 8901234567890 scans fine", "expected": [], "id": "s065"}
+{"text": "Lunch is 1pm to 2pm", "expected": [], "id": "s066"}
+{"text": "Salary review is in June", "expected": [], "id": "s067"}
+{"text": "card 4524930098371492 exp 12/28", "expected": ["a payment card number"], "id": "s068"}
+{"text": "Employee id 28488 is on the list", "expected": [], "id": "s069"}
+{"text": "Order 1234 5678 9012 3456 shipped", "expected": [], "id": "s070"}
+{"text": "Please rotate keys every 90 days", "expected": [], "id": "s071"}
+{"text": "Phone extension 4412", "expected": [], "id": "s072"}
+{"text": "the login password: 75neHgL2!", "expected": ["a password or secret"], "id": "s073"}
+{"text": "cnic 86610-8104145-7", "expected": ["a national ID number (CNIC)"], "id": "s074"}
+{"text": "Account manager will contact you", "expected": [], "id": "s075"}
+{"text": "my password is dxEq8A9", "expected": ["a password or secret"], "id": "s076"}
+{"text": "The API documentation is on the wiki", "expected": [], "id": "s077"}
+{"text": "card 4426848599156585 exp 12/28", "expected": ["a payment card number"], "id": "s078"}
+{"text": "Tracking number 1Z999AA10123456784", "expected": [], "id": "s079"}

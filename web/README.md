@@ -1,8 +1,6 @@
 # DocuTrust AI web
 
-Next.js 16 front end: the website, the sign-in page and the workspace (overview, AI chat, team chat, documents, notes, announcements, people and roles, audit log). It talks to the Django service in the repository root. Design rules, tokens and motion rules are in [DESIGN.md](DESIGN.md).
-
-> **Public demo, open sign-in.** The sign-in page only starts a browser session and everyone enters as the seeded Administrator. Use synthetic data only.
+Next.js 16 front end: the website, the sign-in page and the workspace (overview, AI chat, team chat, documents, notes, announcements, people and roles, audit log). It talks to the Django API in [`../backend`](../backend). Design rules, tokens and motion rules are in [DESIGN.md](DESIGN.md).
 
 ## Local development
 

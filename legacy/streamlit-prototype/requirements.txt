@@ -1,0 +1,3 @@
+# The archived Streamlit prototype. Install on top of backend/requirements.txt.
+streamlit
+ollama

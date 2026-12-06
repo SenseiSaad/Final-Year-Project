@@ -1,0 +1,91 @@
+# Every push to main: run CI, then build ARM64 images, push them to ECR (tagged with the commit SHA),
+# run database migrations once, roll out the API and the website, and check the live site.
+# Skipped until the AWS variables exist (see infra/README.md), so the repository works without AWS.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to AWS
+    needs: ci
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    permissions:
+      contents: read
+      id-token: write # lets the job sign in to AWS with a short-lived token instead of stored keys
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      NAME: ${{ vars.NAME_PREFIX || 'docutrust-prod' }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Sign in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.NAME }}-api:${{ env.TAG }}
+          cache-from: type=gha,scope=api-arm64
+          cache-to: type=gha,scope=api-arm64,mode=max
+
+      - name: Build and push the website image
+        uses: docker/build-push-action@v6
+        with:
+          context: web
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ vars.SITE_URL }}
+            DOCUTRUST_MAX_FILE_MB=50
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.NAME }}-web:${{ env.TAG }}
+          cache-from: type=gha,scope=web-arm64
+          cache-to: type=gha,scope=web-arm64,mode=max
+
+      - name: Migrate the database, then roll out both services
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: bash scripts/aws/deploy.sh "$TAG"
+
+      - name: Check the live site
+        if: vars.SITE_URL != ''
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 15 "${{ vars.SITE_URL }}/api/workspace/health/"; then echo; exit 0; fi
+            sleep 10
+          done
+          echo "The site did not answer its health check" >&2
+          exit 1

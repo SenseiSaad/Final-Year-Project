@@ -1,0 +1,34 @@
+# Copy to terraform.tfvars (ignored by git) and edit. Every value here has a working default;
+# an empty file gives an HTTP-only site on the load balancer's AWS address.
+
+aws_region = "ap-southeast-1"
+
+# Your domain. Leave both empty until you have one.
+# domain_name      = "app.example.com"
+# hosted_zone_name = "example.com"
+# create_hosted_zone = true   # if the domain was bought outside Route 53
+
+# Who may open /admin (your own IP, from: curl -s https://checkip.amazonaws.com)
+# admin_allowed_cidrs = ["203.0.113.7/32"]
+
+# Alarm and budget emails
+# alert_email        = "team@example.com"
+# monthly_budget_usd = 60
+
+# Models
+# ai_mode         = "cloud"
+# enable_bedrock  = true
+# ollama_base_url = "https://ollama.example.com"
+
+# Email and Google Calendar (see README). Non-secret settings go in api_environment, secrets in extra_secrets.
+# api_environment = {
+#   DOCUTRUST_EMAIL_HOST     = "smtp.gmail.com"
+#   DOCUTRUST_EMAIL_USER     = "team@example.com"
+#   DOCUTRUST_EMAIL_FROM     = "DocuTrust AI <team@example.com>"
+#   DOCUTRUST_GCAL_CLIENT_ID = "1234567890-abc.apps.googleusercontent.com"
+# }
+# extra_secrets = ["DOCUTRUST_EMAIL_PASSWORD", "DOCUTRUST_GCAL_CLIENT_SECRET", "DOCUTRUST_GCAL_REFRESH_TOKEN"]
+
+# Size
+# min_tasks = 1
+# max_tasks = 2
