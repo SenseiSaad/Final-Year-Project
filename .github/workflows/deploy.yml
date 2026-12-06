@@ -35,7 +35,7 @@ jobs:
       NAME: ${{ vars.NAME_PREFIX || 'docutrust-prod' }}
       TAG: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Sign in to AWS
         uses: aws-actions/configure-aws-credentials@v4
