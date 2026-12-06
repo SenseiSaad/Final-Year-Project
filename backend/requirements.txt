@@ -8,6 +8,6 @@ bcrypt
 qrcode[pil]
 psycopg[binary]>=3.2
 whitenoise>=6.7
-gunicorn>=23
+gunicorn>=27.0.1
 # Needed only when DOCUTRUST_STORAGE=s3 (Vercel has no disk; R2/B2/S3 keep uploads out of Neon's 0.5 GB)
 django-storages[s3]>=1.14
