@@ -50,8 +50,8 @@ export function SiteSearchProvider({ children }: { children: ReactNode }) {
         label: entry.q,
         icon: CircleHelp,
         perform: () => {
-          go("/#faq");
-          window.setTimeout(() => window.dispatchEvent(new CustomEvent("faq:open", { detail: i })), 700);
+          go(`/#faq-q-${i}`);
+          window.dispatchEvent(new CustomEvent("faq:open", { detail: i }));
         },
       })),
     ].filter((item, index, all) => all.findIndex((other) => other.label === item.label) === index);

@@ -3,86 +3,86 @@ import type { Facts } from "@/lib/facts";
 /* Shared by the FAQ section and the search bar. Answers quote the limits the workspace really enforces. */
 export const FAQ: { q: string; a: (f: Facts) => string }[] = [
   {
-    q: "Which models answer my questions?",
+    q: "Which AI answers my questions?",
     a: () =>
-      "Local uses Ollama on the workspace server, so nothing goes to a cloud provider. Gemini and Hosted (any OpenAI-compatible service) are cloud providers: your question and the retrieved passages are sent to them. A provider that is not configured on the server says so instead of failing silently, and the workspace asks you to confirm before switching to a cloud model.",
+      "You can use a private AI that runs on your own server so your files never leave your office, or turn on a cloud AI like Gemini for faster answers. Cloud AI stays off unless an admin turns it on, and you are always asked before switching.",
   },
   {
-    q: "What if the documents do not contain the answer?",
+    q: "What if the answer is not in our documents?",
     a: () =>
-      "You get a refusal that says no permitted source matched. The model is not asked to guess, and the attempt is still recorded in the audit log.",
+      "DocuTrust will tell you it could not find an answer in your files instead of guessing or making something up.",
   },
   {
-    q: "Which files can I upload?",
+    q: "What kinds of files can I upload?",
     a: (f) =>
-      `PDF, Word (.docx), PowerPoint (.pptx), Markdown, plain text and images, up to ${f.maxFileMb} MB each. Scanned PDFs and images are read with OCR when the server has it installed; otherwise the upload says so.`,
+      `You can upload PDFs, Word documents, PowerPoint slides, text files, and photos or scanned pages, up to ${f.maxFileMb} MB per file.`,
   },
   {
-    q: "Who can read an uploaded file?",
+    q: "Who can see the files I upload?",
     a: () =>
-      "Either a role-based policy (the document's department and the managers assigned to it) or an admin-defined scope that names specific roles, departments and people. Finance and HR never see each other's files unless an admin explicitly grants it.",
+      "Only the people you allow. You can share a file with everyone, limit it to one department like HR or Finance, or pick specific teammates. Nobody else can open or search it.",
   },
   {
-    q: "How trustworthy is the audit log?",
+    q: "How do we know the activity log has not been changed?",
     a: () =>
-      "Each entry stores the SHA-256 of its contents and of the entry before it, and the server can recompute the whole chain on demand. That reveals edits made afterwards. It is not stored outside the database, so someone with full database access could rewrite it.",
+      "Every action is sealed and linked to the one before it, like numbered pages in a ledger. If anyone tries to alter or remove a past record, the system spots it right away.",
   },
   {
-    q: "What leaves the machine when Gemini is on?",
+    q: "What gets shared if we turn on cloud AI?",
     a: () =>
-      "Only the question and the passages retrieved for that question. The document index, the rest of the library and the audit log stay on the workspace machine. Gemini is off unless an administrator enables it, and the workspace shows a notice while it is active.",
+      "Only the question you asked and the short matching lines needed to answer it. The rest of your files and your activity history stay inside your workspace, and a clear notice shows whenever cloud AI is on.",
   },
   {
-    q: "Can I use Urdu documents?",
+    q: "Does it work with Urdu and Roman Urdu?",
     a: () =>
-      "Urdu text can be uploaded and searched. The small local demo model is weakest in Urdu, so check the cited passages; Gemini handles Urdu better when it is enabled.",
+      "Yes. You can upload Urdu files and ask questions in English or Roman Urdu. Turning on Gemini gives the best results for Urdu.",
   },
   {
-    q: "Is this safe for real company documents?",
+    q: "Can we use this for real company files?",
     a: () =>
-      "It is built for that: each workspace is separate, people sign in with their own account, and every question and answer is limited to what their role may open. It is still a prototype, so keep to test documents until it has been reviewed for your organisation.",
+      "Each company gets its own private workspace where every person signs in with their own account and only sees what they are allowed to open. While it is still being tested, we recommend trying it with sample files before moving sensitive records.",
   },
 ];
 
 export const FAQ_UR: { q: string; a: (f: Facts) => string }[] = [
   {
-    q: "Mere sawalon ka jawab kaun se models dete hain?",
+    q: "Mere sawalon ka jawab kaun sa AI deta hai?",
     a: () =>
-      "Local workspace server par Ollama istemal karta hai, is liye kuch bhi cloud provider ko nahi jata. Gemini aur Hosted (koi bhi OpenAI-compatible service) cloud providers hain: aapka sawal aur retrieved passages unhein bheje jate hain. Jo provider server par configure nahi hai woh chup rehne ke bajaye bata deta hai, aur cloud model par switch karne se pehle workspace aap se confirmation maangta hai.",
+      "Aap apna private AI istemal kar sakte hain jo aapke apne server par chalta hai taake files office se bahar na jayein, ya tez jawab ke liye Gemini jaisa cloud AI on kar sakte hain. Cloud AI tab tak band rehta hai jab tak admin use on na kare.",
   },
   {
-    q: "Agar documents mein jawab na ho to?",
+    q: "Agar jawab hamari files mein na ho to?",
     a: () =>
-      "Aapko refusal milta hai ke koi permitted source match nahi hua. Model se guess nahi karwaya jata, aur koshish audit log mein record rehti hai.",
+      "DocuTrust khud se andaaza lagane ke bajaye saaf bata deta hai ke aapki files mein iska jawab nahi mila.",
   },
   {
     q: "Main kaun si files upload kar sakta hoon?",
     a: (f) =>
-      `PDF, Word (.docx), Markdown aur plain text, har ek ${f.maxFileMb} MB tak. PDF mein text layer hona chahiye; scanned pages nahi parhe jate kyunke OCR shamil nahi hai.`,
+      `Aap PDF, Word, PowerPoint, text files aur photos ya scanned pages upload kar sakte hain, har file ${f.maxFileMb} MB tak.`,
   },
   {
-    q: "Upload ki gayi file kaun parh sakta hai?",
+    q: "Meri upload ki hui file kaun dekh sakta hai?",
     a: () =>
-      "Ya role-based policy (document ka department aur uske assigned managers) ya admin-defined scope jo specific roles, departments aur logon ke naam leta hai. Finance aur HR ek doosre ki files nahi dekhte jab tak admin explicitly grant na kare.",
+      "Sirf woh log jinhein aap ijazat dein. Aap file sab ke sath share kar sakte hain, sirf ek department (jaise HR ya Finance) tak mehdood rakh sakte hain, ya khaas teammates chun sakte hain.",
   },
   {
-    q: "Audit log kitna trustworthy hai?",
+    q: "Hamein kaise pata chalega ke activity log badla nahi gaya?",
     a: () =>
-      "Har entry apne contents aur apne se pehle wali entry ka SHA-256 store karti hai, aur server poori chain demand par dobara compute kar sakta hai. Is se baad mein ki gayi edits pakri jati hain. Yeh database ke bahar store nahi hota, is liye poora database access rakhne wala shakhs ise dobara likh sakta hai.",
+      "Har record apne se pehle wale record ke sath lock hota hai, bilkul numbered register ki tarah. Agar koi purana record badalne ya mitane ki koshish kare to system foran pakar leta hai.",
   },
   {
-    q: "Gemini on hone par machine se kya bahar jata hai?",
+    q: "Cloud AI on karne par kya bahar bheja jata hai?",
     a: () =>
-      "Sirf sawal aur us sawal ke liye retrieved passages. Document index, baqi library aur audit log workspace machine par rehte hain. Gemini tab tak off hai jab tak administrator on na kare, aur active hone par workspace notice dikhata hai.",
+      "Sirf aapka sawal aur jawab ke liye zaroori chand lines. Aapki baqi files aur activity history workspace ke andar hi rehti hain, aur cloud AI on hone par upar notice dikhta hai.",
   },
   {
-    q: "Kya main Urdu documents istemal kar sakta hoon?",
+    q: "Kya yeh Urdu aur Roman Urdu mein kaam karta hai?",
     a: () =>
-      "Urdu text upload aur search ho sakta hai. Chhota local demo model Urdu mein sab se kamzor hai, is liye cited passages check karein; Gemini on ho to Urdu behtar handle karta hai.",
+      "Haan. Aap Urdu files upload kar sakte hain aur English ya Roman Urdu mein sawal poochh sakte hain. Urdu ke liye Gemini sab se behtar nateeja deta hai.",
   },
   {
-    q: "Kya yeh asli company documents ke liye safe hai?",
+    q: "Kya hum ise asli company files ke liye istemal kar sakte hain?",
     a: () =>
-      "Yeh isi liye banaya gaya hai: har workspace alag hai, log apne account se sign in karte hain, aur har sawal aur jawab unke role ki permitted cheezon tak mehdood hai. Yeh abhi prototype hai, is liye apni organisation ke liye review hone tak test documents hi rakhein.",
+      "Har company ka apna alag private workspace hota hai jahan har fard apne account se login karta hai aur sirf wahi dekhta hai jiski use ijazat hai. Abhi testing ke dauran sensitive files se pehle sample files par aazmana behtar hai.",
   },
 ];

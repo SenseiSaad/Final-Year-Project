@@ -397,7 +397,7 @@ function ChatScreen({ boot }: { boot: Bootstrap }) {
                       </li>
                       <li className="pb-7">
                         {streamText ? (
-                          <p className="whitespace-pre-wrap break-words text-[15px] leading-[26px] text-ink">{streamText}</p>
+                          <p className="whitespace-pre-wrap break-words text-[15px] leading-[26px] text-ink">{streamText.replace(/[ \t]*\[Source \d+\]/gi, "").trim()}</p>
                         ) : (
                           <p className="flex items-center gap-2.5 text-[14px] text-ink-2">
                             <Spinner className="size-4" />

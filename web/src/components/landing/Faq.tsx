@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { smoothScrollToElement } from "@/components/motion/SmoothScroll";
 import { cn } from "@/lib/cn";
 import type { Facts } from "@/lib/facts";
 import { FAQ, FAQ_UR } from "@/lib/faq";
@@ -16,15 +17,27 @@ export function Faq({ facts }: { facts: Facts }) {
   const entries = lang === "ur" ? FAQ_UR : FAQ;
   const [open, setOpen] = useState<Set<number>>(new Set([0]));
 
-  // The search bar can open a specific question
+  // The search bar or a direct #faq-q-n link opens and scrolls straight to that question
   useEffect(() => {
-    const onOpen = (event: Event) => {
-      const index = (event as CustomEvent<number>).detail;
-      setOpen((current) => new Set(current).add(index));
-      window.setTimeout(() => document.getElementById(`faq-q-${index}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
+    const focusQuestion = (index: number) => {
+      setOpen(new Set([index]));
+      window.setTimeout(() => {
+        const el = document.getElementById(`faq-q-${index}`);
+        if (el) smoothScrollToElement(el);
+      }, 120);
     };
+    const fromHash = () => {
+      const match = /^#faq-q-(\d+)$/.exec(window.location.hash);
+      if (match) focusQuestion(Number(match[1]));
+    };
+    const onOpen = (event: Event) => focusQuestion((event as CustomEvent<number>).detail);
+    fromHash();
     window.addEventListener("faq:open", onOpen);
-    return () => window.removeEventListener("faq:open", onOpen);
+    window.addEventListener("hashchange", fromHash);
+    return () => {
+      window.removeEventListener("faq:open", onOpen);
+      window.removeEventListener("hashchange", fromHash);
+    };
   }, []);
 
   function toggle(index: number) {
@@ -52,7 +65,7 @@ export function Faq({ facts }: { facts: Facts }) {
                     aria-expanded={isOpen}
                     aria-controls={`faq-a-${i}`}
                     onClick={() => toggle(i)}
-                    className="group flex w-full items-center justify-between gap-6 py-6 text-left text-[17px] font-medium leading-[1.4] text-ink"
+                    className="group flex w-full scroll-mt-28 items-center justify-between gap-6 py-6 text-left text-[17px] font-medium leading-[1.4] text-ink"
                   >
                     {item.q}
                     <span className="grid size-8 shrink-0 place-items-center rounded-full border border-line-strong text-ink-2 transition-colors duration-200 group-hover:bg-ink group-hover:text-on-ink">

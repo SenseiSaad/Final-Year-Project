@@ -21,6 +21,8 @@ import { AskPreview } from "./AskPreview";
 type Access = "checking" | "out" | "empty" | "ready";
 type Turn = { role: "user" | "assistant"; text: string; sources?: string[]; failed?: boolean };
 
+const stripSourceMarkers = (text: string) => text.replace(/[ \t]*\[Source \d+\]/gi, "").trim();
+
 function useAccess(): Access {
   const [access, setAccess] = useState<Access>("checking");
   useEffect(() => {
@@ -65,7 +67,7 @@ function useLiveChat() {
           const answer = event.data.messages.find((m: ChatMessage) => m.role === "assistant");
           if (answer) {
             const sources = [...new Set(answer.citations.map((c) => c.title))];
-            setTurns((t) => [...t, { role: "assistant", text: answer.content, sources }]);
+            setTurns((t) => [...t, { role: "assistant", text: stripSourceMarkers(answer.content), sources }]);
           }
         } else if (event.event === "error") {
           throw new ApiError(event.data.error, event.data.status ?? 500);
@@ -146,7 +148,7 @@ function Conversation({ chat, expanded, onToggle }: { chat: ReturnType<typeof us
           <div className="flex gap-3">
             <Mark className="size-7 shrink-0" />
             <p className="min-w-0 flex-1 whitespace-pre-wrap pt-0.5 text-[15px] leading-[25px] text-ink-2">
-              {chat.stream || <span className="font-mono text-[12px] text-ink-3">Searching documents you can open</span>}
+              {stripSourceMarkers(chat.stream) || <span className="font-mono text-[12px] text-ink-3">Searching documents you can open</span>}
             </p>
           </div>
         )}
@@ -213,8 +215,8 @@ export function HeroChat() {
         <div className="overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
           <Conversation chat={chat} expanded={false} onToggle={() => setBig(true)} />
         </div>
-        <Modal open={big} onClose={() => setBig(false)} label="Chat" className="h-[min(760px,90dvh)] w-[min(960px,94vw)] overflow-hidden rounded-[20px] border border-line-strong bg-surface p-0 shadow-window">
-          <div className="h-full">
+        <Modal open={big} onClose={() => setBig(false)} label="Chat" className="h-[min(760px,90dvh)] w-[min(960px,94vw)]">
+          <div className="h-full overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
             <Conversation chat={chat} expanded onToggle={() => setBig(false)} />
           </div>
         </Modal>

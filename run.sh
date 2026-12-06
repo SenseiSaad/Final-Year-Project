@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # DocuTrust AI, one command on Linux and macOS.   ./run.sh            start everything
-#   ./run.sh stop | logs | status | update | reset | native
+#   ./run.sh stop | logs | status | update | rebuild | reset | native
 set -e
 cd "$(dirname "$0")"
 
@@ -99,14 +99,16 @@ if [ "$mode" != off ]; then
 fi
 [ "$mode" = off ] || mode=host
 
+build_flag=""
 case "${1:-start}" in
-  update) git pull --ff-only || true ;;
-  start)  ;;
-  *) die "Unknown command '$1'. Use: start, stop, logs, status, update, reset, native." ;;
+  update)  git pull --ff-only || true; build_flag="--build" ;;
+  rebuild) build_flag="--build" ;;
+  start)   ;;
+  *) die "Unknown command '$1'. Use: start, stop, logs, status, update, rebuild, reset, native." ;;
 esac
 
 say "Starting DocuTrust AI (private model: $([ "$mode" = host ] && echo "$chat_model" || echo off)). The first run builds everything and can take several minutes."
-docker compose up -d --build --remove-orphans || die "Docker could not start the services. If a port is busy, free 3100 and 8300 (lsof -i :3100)."
+docker compose up -d $build_flag --remove-orphans || die "Docker could not start the services. If a port is busy, free 3100 and 8300 (lsof -i :3100)."
 
 printf '  Waiting for the website'
 for _ in $(seq 1 120); do

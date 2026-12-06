@@ -9,8 +9,10 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { useSiteSearch } from "@/components/search/SiteSearch";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { buttonStyles } from "@/components/ui/Button";
+import type { SessionInfo } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { apiRequest } from "@/lib/workspace-api";
 
 import { Logo } from "./Logo";
 
@@ -33,7 +35,18 @@ export function Nav() {
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const [session, setSession] = useState<SessionInfo | null>(null);
   const mac = useSyncExternalStore(subscribe, isMac, () => false);
+
+  useEffect(() => {
+    let live = true;
+    apiRequest<SessionInfo>("/auth/me/", {})
+      .then((info) => live && setSession(info))
+      .catch(() => live && setSession(null));
+    return () => {
+      live = false;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -111,12 +124,25 @@ export function Nav() {
           </div>
           <span aria-hidden="true" className="mx-3 hidden h-5 w-px bg-line-strong md:block" />
           <div className="flex items-center gap-2">
-            <TransitionLink href="/login" className="hidden h-10 items-center whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:bg-hover hover:text-ink md:inline-flex">
-              {t("Sign in")}
-            </TransitionLink>
-            <TransitionLink href="/signup" className={buttonStyles({ className: "whitespace-nowrap max-lg:hidden" })}>
-              {t("Create account")}
-            </TransitionLink>
+            {session ? (
+              <>
+                <TransitionLink href="/workspace/account" className="hidden h-10 max-w-[160px] items-center truncate whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:bg-hover hover:text-ink md:inline-flex">
+                  {session.user.display_name}
+                </TransitionLink>
+                <TransitionLink href="/workspace" className={buttonStyles({ className: "whitespace-nowrap max-lg:hidden" })}>
+                  {t("Open workspace")}
+                </TransitionLink>
+              </>
+            ) : (
+              <>
+                <TransitionLink href="/login" className="hidden h-10 items-center whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:bg-hover hover:text-ink md:inline-flex">
+                  {t("Sign in")}
+                </TransitionLink>
+                <TransitionLink href="/signup" className={buttonStyles({ className: "whitespace-nowrap max-lg:hidden" })}>
+                  {t("Create account")}
+                </TransitionLink>
+              </>
+            )}
             <button
               type="button"
               aria-expanded={menu}
@@ -140,12 +166,25 @@ export function Nav() {
               </TransitionLink>
             ))}
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <TransitionLink href="/login" onClick={() => setMenu(false)} className={buttonStyles({ variant: "secondary", size: "lg" })}>
-                {t("Sign in")}
-              </TransitionLink>
-              <TransitionLink href="/signup" onClick={() => setMenu(false)} className={buttonStyles({ size: "lg" })}>
-                {t("Create account")}
-              </TransitionLink>
+              {session ? (
+                <>
+                  <TransitionLink href="/workspace/account" onClick={() => setMenu(false)} className={buttonStyles({ variant: "secondary", size: "lg" })}>
+                    {session.user.display_name}
+                  </TransitionLink>
+                  <TransitionLink href="/workspace" onClick={() => setMenu(false)} className={buttonStyles({ size: "lg" })}>
+                    {t("Open workspace")}
+                  </TransitionLink>
+                </>
+              ) : (
+                <>
+                  <TransitionLink href="/login" onClick={() => setMenu(false)} className={buttonStyles({ variant: "secondary", size: "lg" })}>
+                    {t("Sign in")}
+                  </TransitionLink>
+                  <TransitionLink href="/signup" onClick={() => setMenu(false)} className={buttonStyles({ size: "lg" })}>
+                    {t("Create account")}
+                  </TransitionLink>
+                </>
+              )}
             </div>
           </div>
         </nav>

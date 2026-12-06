@@ -59,10 +59,16 @@ switch ($Command) {
     if ($answer -ne "DELETE") { Die "Cancelled." }
     docker compose down -v; exit $LASTEXITCODE
   }
-  { $_ -in "start", "update" } { }
-  default { Die "Unknown command '$Command'. Use: start, stop, logs, status, update, reset." }
+  { $_ -in "start", "update", "rebuild" } { }
+  default { Die "Unknown command '$Command'. Use: start, stop, logs, status, update, rebuild, reset." }
 }
-if ($Command -eq "update" -and (Get-Command git -ErrorAction SilentlyContinue)) { git pull --ff-only }
+$buildFlag = @()
+if ($Command -eq "update") {
+  if (Get-Command git -ErrorAction SilentlyContinue) { git pull --ff-only }
+  $buildFlag = @("--build")
+} elseif ($Command -eq "rebuild") {
+  $buildFlag = @("--build")
+}
 
 # ---- Private AI: the Ollama on this computer, with the small model ----------------------------
 # No model server is downloaded as an image. The launcher starts the Ollama you already have and makes sure the model
@@ -93,7 +99,7 @@ if ($mode -ne "off") { $mode = "host" }
 
 $shown = if ($mode -eq "host") { $chat } else { "off" }
 Say "Starting DocuTrust AI (private model: $shown). The first run builds everything and can take several minutes."
-docker compose up -d --build --remove-orphans
+docker compose up -d @buildFlag --remove-orphans
 if ($LASTEXITCODE -ne 0) { Die "Docker could not start the services. If a port is busy, free 3100 and 8300 (netstat -ano | findstr :3100)." }
 
 Write-Host -NoNewline "  Waiting for the website"

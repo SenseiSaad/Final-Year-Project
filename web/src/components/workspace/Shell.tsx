@@ -2,6 +2,7 @@
 
 import {
   LayoutGrid,
+  Home,
   LogOut,
   Megaphone,
   Menu,
@@ -208,7 +209,7 @@ function Frame({ children }: { children: ReactNode }) {
     <div className={cn("grid h-dvh grid-rows-[minmax(0,1fr)] lg:grid-rows-1", collapsed ? "lg:grid-cols-[minmax(0,1fr)]" : "lg:grid-cols-[272px_1fr]")}>
       <aside className={cn("hidden flex-col gap-8 border-r border-line bg-deep px-4 py-5", !collapsed && "lg:flex")} aria-hidden={collapsed}>
         <div className="px-2 pt-1">
-          <Logo href="/workspace" />
+          <Logo href="/" />
         </div>
         <div className="flex-1 overflow-y-auto">
           <Navigation />
@@ -219,7 +220,7 @@ function Frame({ children }: { children: ReactNode }) {
       <Modal open={drawer} onClose={() => setDrawer(false)} label="Menu" className="inset-y-0 left-0 m-0 h-dvh w-[min(320px,86vw)]">
         <div className="flex h-dvh flex-col gap-8 border-r border-line-strong bg-deep px-4 py-5">
           <div className="flex items-center justify-between px-2">
-            <Logo href="/workspace" />
+            <Logo href="/" />
             <button type="button" aria-label="Close menu" onClick={() => setDrawer(false)} className="grid size-9 place-items-center rounded-[10px] text-ink-2 hover:bg-hover">
               <X className="size-[18px]" strokeWidth={1.5} />
             </button>
@@ -262,7 +263,16 @@ function Frame({ children }: { children: ReactNode }) {
               {mac ? "⌘K" : "Ctrl K"}
             </span>
           </button>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            <TransitionLink
+              href="/"
+              aria-label="Back to home page"
+              title="Home"
+              className="inline-flex h-10 items-center gap-2 rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors hover:bg-hover hover:text-ink"
+            >
+              <Home className="size-[18px]" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Home</span>
+            </TransitionLink>
             <ThemeToggle />
           </div>
         </header>
