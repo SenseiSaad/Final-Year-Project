@@ -1,7 +1,7 @@
 # DocuTrust AI API (Django + gunicorn). Build context is this folder:
 #   docker build -t docutrust-api backend
 # The same image runs locally (docker compose) and on AWS ECS Fargate (linux/arm64 there).
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
