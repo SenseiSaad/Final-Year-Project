@@ -1,5 +1,5 @@
 # Runtime packages for the API: the Docker image (ECS) and the Vercel fallback both install this file. Tests add requirements-dev.txt
-Django>=5.2,<5.3
+Django>=6.1.4,<6.2
 pypdf
 python-docx
 rank_bm25
