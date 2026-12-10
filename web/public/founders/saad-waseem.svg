@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 750" role="img" aria-label="Demo portrait for Saad Waseem">
+  <title>Demo portrait for Saad Waseem</title>
+  <rect width="600" height="750" fill="#1c2636"/>
+  <circle cx="470" cy="150" r="190" fill="#ffffff" opacity="0.05"/>
+  <path d="M60 750 C 70 560 170 500 300 500 C 430 500 530 560 540 750 Z" fill="#2e3a4e"/>
+  <path d="M255 430 L345 430 L352 520 Q300 560 248 520 Z" fill="#c9a487" opacity="0.88"/>
+  <ellipse cx="300" cy="330" rx="112" ry="135" fill="#c9a487"/>
+  <path d="M188 318 C 182 210 250 168 312 172 C 384 176 422 230 412 318 C 396 262 352 236 300 240 C 252 242 206 264 188 318 Z" fill="#15110e"/>
+  
+  <path d="M240 520 Q300 585 360 520" fill="none" stroke="#000" stroke-opacity="0.12" stroke-width="6"/>
+</svg>

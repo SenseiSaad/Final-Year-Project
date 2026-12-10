@@ -29,7 +29,7 @@ const UR: Record<string, string> = {
   "Request access": "Access maangein",
   "Open workspace": "Workspace kholein",
   "See how it works": "Dekhein kaise kaam karta hai",
-  "Ask your documents anything.": "Apne documents se kuch bhi poochhein.",
+  "Ask your documents anything": "Apne documents se kuch bhi poochhein",
   "Answers come only from the files each person is allowed to open, with the passage they came from attached.":
     "Jawab sirf un files se aate hain jinka har shakhs ko access hai, aur har jawab ke saath source passage bhi hota hai.",
   "For HR, legal and finance teams that cannot afford a made-up answer. Answers come only from the files each person is allowed to open, with the passage they came from attached.":
@@ -217,6 +217,92 @@ const UR: Record<string, string> = {
   "Once the answer finishes, each file it used is listed here with what it contains and the passage taken from it.":
     "Jawab mukammal hone par har istemal ki gayi file yahan list hoti hai, uske contents aur us se liya gaya passage bhi.",
   "Ask in English or Roman Urdu": "English ya Roman Urdu mein poochhein",
+
+  // Hero, facts and stack
+  "Languages, English and Roman Urdu": "Zubanein, English aur Roman Urdu",
+  "Cross-tenant breach rate in tests": "Tests mein cross-tenant breach rate",
+  "File formats, scans read with OCR": "File formats, scans OCR se parhe jate hain",
+  "System settings": "System settings",
+  "Vector and BM25 keyword weighting": "Vector aur BM25 keyword ka wazan",
+  "Passages sent to the model per question": "Har sawal par model ko bheje gaye passages",
+  "Largest file accepted, scans included": "Sab se bari file jo qabool hoti hai, scans samait",
+  "Built on open, well-understood technology": "Khuli aur jaani pehchani technology par bana",
+
+  // Navigation and footer
+  Capabilities: "Salahiyatein",
+  Architecture: "Architecture",
+  Research: "Research",
+  Company: "Company",
+  Trust: "Bharosa",
+  Supervisor: "Supervisor",
+  "A multi-tenant workplace assistant with bilingual retrieval, request automation, QR attendance and a tamper-evident audit log.":
+    "Ek multi-tenant workplace assistant jis mein bilingual retrieval, requests ki automation, QR attendance aur tamper-evident audit log hai.",
+  "Final Year Project, BS Computer Science": "Final Year Project, BS Computer Science",
+  "Department of Computer Science, University of South Asia": "Department of Computer Science, University of South Asia",
+
+  "Sample workspace": "Sample workspace",
+  "Searching your documents": "Aap ke documents mein talash ho rahi hai",
+
+  // Problems and question flow
+  "The office work it takes over": "Office ka kaam jo yeh sambhal leta hai",
+  "Six everyday problems in small companies, and what changes when the work happens in one place.":
+    "Chhoti companies ke chhe rozana masle, aur jab kaam ek jagah hota hai to kya badalta hai.",
+  Today: "Aaj",
+  "With DocuTrust AI": "DocuTrust AI ke saath",
+  "Rules sit in email, shared drives and paper binders. People ask HR or a colleague, and get different answers.":
+    "Rules email, shared drives aur kaghazi files mein parhe hain. Log HR ya saathi se poochhte hain aur alag alag jawab milte hain.",
+  "One library. Ask a question and get an answer from the current file, with the file and passage named.":
+    "Ek library. Sawal poochhein aur maujooda file se jawab payein, file aur passage ke naam ke saath.",
+  "Keyword search misses a Roman Urdu question about an English policy.":
+    "Keyword search English policy ke bare mein Roman Urdu sawal ko miss kar deta hai.",
+  "Search also matches meaning, so a question in Roman Urdu finds the right English passage and is answered in Roman Urdu.":
+    "Search matlab bhi match karta hai, is liye Roman Urdu sawal ko sahi English passage milta hai aur jawab Roman Urdu mein aata hai.",
+  "A leave application is typed, printed and signed by hand.": "Chhutti ki darkhwast type hoti hai, print hoti hai aur haath se sign hoti hai.",
+  "Say you need leave in the chat. A Word application is filled from your profile, ready to download.":
+    "Chat mein chhutti ka kahein. Aap ki profile se Word application bhar kar download ke liye tayyar milti hai.",
+  "Meetings are arranged over chat and email, and nobody is sure who agreed.":
+    "Meetings chat aur email par tay hoti hain, aur kisi ko pakka nahi hota ke kis ne haan kaha.",
+  "Ask for a meeting. A Google Calendar event is created and each person gets an email.":
+    "Meeting maangein. Google Calendar event ban jata hai aur har shakhs ko email milti hai.",
+  "Attendance is a paper register or a biometric machine that knows nothing about staff accounts.":
+    "Attendance kaghazi register ya biometric machine par hoti hai jo staff accounts se juri nahi.",
+  "Staff scan the office QR code to check in. Absences are counted and strikes are applied automatically.":
+    "Staff office ka QR code scan kar ke check in karta hai. Ghair hazriyan gini jati hain aur strikes khud lagti hain.",
+  "Anyone with the folder can open it. Passwords get pasted into chat. Nobody can show who did what.":
+    "Folder wala har shakhs file khol sakta hai. Passwords chat mein paste ho jate hain. Kisi ko pata nahi kis ne kya kiya.",
+  "Each person sees only their files, risky messages are flagged, and every action is written to a log that shows any edit.":
+    "Har shakhs sirf apni files dekhta hai, khatarnak messages flag hote hain, aur har action aise log mein likha jata hai jo tabdeeli pakad leta hai.",
+  "What happens when you press send": "Send dabane par kya hota hai",
+  "Five steps, usually in a second or two. Each one is checked and recorded, so you can see why you got an answer.":
+    "Paanch qadam, aam taur par ek do second mein. Har ek check aur record hota hai, taake aap dekh sakein jawab kyun mila.",
+  "You ask": "Aap poochhte hain",
+  "Type a question in English or Roman Urdu. The answer appears word by word.": "English ya Roman Urdu mein sawal likhein. Jawab lafz ba lafz nazar aata hai.",
+  "It checks who you are": "Yeh aap ko pehchanta hai",
+  "Your company, role and department decide which files may be used.": "Aap ki company, role aur department tay karte hain ke kaun si files istemal ho sakti hain.",
+  "It finds the passages": "Yeh passages dhoondta hai",
+  "Only files you may open are searched. The 4 best passages are kept.": "Sirf woh files search hoti hain jo aap khol sakte hain. Behtareen 4 passages rakhe jate hain.",
+  "The AI writes the answer": "AI jawab likhta hai",
+  "It answers only from those passages, in your language, and names the files.": "Yeh sirf un passages se, aap ki zuban mein jawab deta hai aur files ke naam batata hai.",
+  "It acts and records": "Yeh amal karta hai aur record rakhta hai",
+  "A leave or meeting request is carried out. Every step goes into the audit log.": "Chhutti ya meeting ki request poori hoti hai. Har qadam audit log mein jata hai.",
+  "Why it matters": "Yeh kyun zaroori hai",
+  "How a question is answered": "Sawal ka jawab kaise banta hai",
+
+
+  // Research
+  "Measured against the proposal": "Proposal ke muqable mein napa gaya",
+  "Five research questions, each with a reproducible evaluation. Results come from the project's own test suite on synthetic data, next to the targets set before the work began.":
+    "Paanch research sawal, har ek ki dobara chalne wali evaluation. Nataij project ke apne test suite se synthetic data par hain, un targets ke saath jo kaam se pehle tay kiye gaye.",
+  "The evaluation data was written by the project team from templates, so these numbers are an upper bound. A held-out set written by others is part of the remaining work.":
+    "Evaluation data project team ne templates se likha, is liye yeh numbers upper bound hain. Doosron ka likha held-out set baqi kaam ka hissa hai.",
+  "Roman Urdu questions against English documents": "English documents ke muqable mein Roman Urdu sawal",
+  "Detecting leave and meeting requests": "Chhutti aur meeting requests pehchanna",
+  "QR attendance and the strike rule": "QR attendance aur strike rule",
+  "Company separation and document permissions": "Company ki alehdgi aur document permissions",
+  "Local model against hosted model": "Local model banam hosted model",
+  "Intent accuracy": "Intent ki durusti",
+  "Normal questions with no false action": "Aam sawal jin par koi ghalat action nahi hua",
+  "Attempts blocked": "Roki gayi koshishein",
 };
 
 export function LanguageProvider({ children }: { children: ReactNode }) {

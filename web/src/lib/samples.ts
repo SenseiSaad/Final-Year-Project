@@ -29,7 +29,7 @@ export const askSamples: AskSample[] = [
       { cite: "hr-handbook.docx | 12" },
       ".",
     ],
-    meta: "4 passages from 2 documents you can open · 1.8 s",
+    meta: "2 documents · answered in 1.8 s",
     files: {
       "leave-policy.pdf": "The company leave policy: entitlements, carry-over rules and when carried days expire.",
       "hr-handbook.docx": "The HR handbook: how staff submit requests and who approves them.",
@@ -62,7 +62,7 @@ export const askSamples: AskSample[] = [
       { cite: "expense-policy.pdf | 5" },
       ".",
     ],
-    meta: "3 passages from 1 document you can open · 2.1 s",
+    meta: "1 document · answered in 2.1 s",
     files: {
       "expense-policy.pdf": "The expense policy: what can be claimed, which approvals are needed and when claims are refused.",
     },

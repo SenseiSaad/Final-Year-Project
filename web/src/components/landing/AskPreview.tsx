@@ -1,185 +1,173 @@
 "use client";
 
-import { CornerDownLeft } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, ChevronDown, FileText } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useReducedMotion } from "@/components/motion/useReducedMotion";
-import { Mark } from "@/components/site/Logo";
 import { cn } from "@/lib/cn";
 import { useLanguage } from "@/lib/i18n";
 import { askSamples } from "@/lib/samples";
 
+/*
+  The sample chat on the home page. The question and answer come first, the sources sit under the answer as one
+  row per file (collapsed; press a row to read the passage), and the input stays at the bottom. The whole card fits
+  the first screen: only the conversation scrolls, never the page.
+  At rest the finished conversation is shown. Choosing a language plays it: the question types, the answer streams
+  in, and the source rows appear.
+*/
 
-type Phase = "typing" | "thinking" | "streaming" | "done";
+type Phase = "typing" | "searching" | "streaming" | "done";
 
-/* Splits the plain answer into words so it can stream in like the real chat. Sources are shown after it, never inside it. */
+/* The plain answer, split into words so it can stream in. Sources are shown after it, never inside it. */
 function tokenize(answer: (string | { cite: string })[]) {
   const text = answer.filter((piece): piece is string => typeof piece === "string").join("").replace(/\s+([.,])/g, "$1");
   return text.match(/\S+\s*|\s+/g) ?? [];
 }
 
 const fileOf = (ref: string) => ref.split(" | ")[0];
+const pageOf = (ref: string) => ref.split(" | ")[1];
 
-export function AskPreview({ startDelay = 1400 }: { startDelay?: number }) {
+export function AskPreview() {
   const { t } = useLanguage();
   const reduce = useReducedMotion();
-  const [sampleIndex, setSampleIndex] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [played, setPlayed] = useState(false);
+  const [run, setRun] = useState(0);
   const [typed, setTyped] = useState(0);
   const [shown, setShown] = useState(0);
   const [phase, setPhase] = useState<Phase>("typing");
-  const [active, setActive] = useState<string | null>(null);
-  const firstRun = useRef(true);
+  const [open, setOpen] = useState<string | null>(null);
 
-  const sample = askSamples[sampleIndex];
+  const sample = askSamples[index];
   const tokens = useMemo(() => tokenize(sample.answer), [sample]);
-  const fileNames = useMemo(() => [...new Set(Object.keys(sample.sources).map(fileOf))], [sample]);
+  const passages = useMemo(() => Object.values(sample.sources), [sample]);
+  const files = useMemo(() => [...new Set(passages.map((p) => fileOf(p.ref)))], [passages]);
+
+  // Until a language is chosen (or for reduced motion) the finished conversation is shown
+  const settled = !played || reduce;
+  const question = settled ? sample.question : sample.question.slice(0, typed);
+  const answer = settled ? tokens.join("") : tokens.slice(0, shown).join("");
+  const state: Phase = settled ? "done" : phase;
 
   useEffect(() => {
+    if (settled) return;
     const timers: number[] = [];
     const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms));
-    const firstCite = fileOf(Object.keys(sample.sources)[0]);
-
-    if (reduce) {
-      later(() => {
-        setTyped(sample.question.length);
-        setShown(tokens.length);
-        setPhase("done");
-        setActive(firstCite);
-      }, 0);
-      return () => timers.forEach(clearTimeout);
-    }
-
-    let t = firstRun.current ? startDelay : 150;
-    firstRun.current = false;
+    let at = 120;
     for (let i = 1; i <= sample.question.length; i++) {
-      t += 22;
-      later(() => setTyped(i), t);
+      at += 16;
+      later(() => setTyped(i), at);
     }
-    later(() => setPhase("thinking"), (t += 200));
-    t += 700;
-    later(() => setPhase("streaming"), t);
-    tokens.forEach((_, index) => {
-      t += 40;
-      later(() => setShown(index + 1), t);
+    later(() => setPhase("searching"), (at += 120));
+    at += 420;
+    later(() => setPhase("streaming"), at);
+    tokens.forEach((_, i) => {
+      at += 24;
+      later(() => setShown(i + 1), at);
     });
-    later(() => setPhase("done"), (t += 100));
-    later(() => setActive(firstCite), (t += 500));
+    later(() => setPhase("done"), (at += 80));
     return () => timers.forEach(clearTimeout);
-  }, [sample, tokens, reduce, startDelay]);
+  }, [settled, sample, tokens, run]);
 
-  function pick(index: number) {
-    if (index === sampleIndex) return;
+  /* Choosing a language plays that conversation from the start. Choosing the one already showing replays it. */
+  function pick(next: number) {
     setTyped(0);
     setShown(0);
     setPhase("typing");
-    setActive(null);
-    setSampleIndex(index);
+    setOpen(null);
+    setPlayed(true);
+    setRun((n) => n + 1);
+    setIndex(next);
   }
 
-  const visible = tokens.slice(0, shown).join("");
-
   return (
-    <div className="overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
-      <div className="flex h-12 items-center justify-between border-b border-line px-5">
-        <span className="text-[13px] font-medium">{t("Ask")}</span>
-        <span className="flex items-center gap-2 font-mono text-[12px] text-ink-3">
-          <span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />
-          Local model · sample workspace
-        </span>
-      </div>
-
-      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <div className="min-h-[220px] space-y-5 p-5 sm:p-6" aria-live="polite">
-          <div className="flex gap-3">
-            <span className="grid size-7 shrink-0 place-items-center rounded-[8px] border border-line-strong font-mono text-[12px] text-ink" aria-label="You">
-              U
-            </span>
-            <p className="pt-0.5 text-[15px] leading-[24px] text-ink">
-              {sample.question.slice(0, typed)}
-              {phase === "typing" && typed < sample.question.length && (
-                <span className="ml-px inline-block h-4 w-px translate-y-[3px] bg-ink-2" aria-hidden="true" />
-              )}
-            </p>
-          </div>
-
-          <div className="flex gap-3">
-            <Mark className="size-7" />
-            <div className="min-w-0 flex-1 pt-0.5">
-              {phase === "thinking" && <p className="font-mono text-[12px] leading-[24px] text-ink-3">{t("Searching documents you can open")}</p>}
-              {(phase === "streaming" || phase === "done") && (
-                <p className="text-[15px] leading-[27px] text-ink-2">
-                  {visible}
-                </p>
-              )}
-              {phase === "done" && (
-                <ul className="mt-4 flex animate-[rise-in_340ms_var(--ease-soft)_both] flex-wrap gap-2" aria-label="Source files">
-                  {fileNames.map((name) => (
-                    <li key={name}>
-                      <button type="button" className="cite" aria-pressed={active === name} onClick={() => setActive(name)}>
-                        {name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className={cn("mt-3 font-mono text-[12px] text-ink-3 transition-opacity duration-300", phase === "done" ? "opacity-100" : "opacity-0")}>
-                {sample.meta}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <aside className="flex max-h-[20rem] flex-col border-t border-line bg-deep/60 p-5 md:max-h-[18.75rem] md:border-l md:border-t-0" aria-label="Sources">
-          <p className="shrink-0 text-[13px] font-medium">{t("Sources")}</p>
-          <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong [&::-webkit-scrollbar-track]:bg-transparent">
-            {phase === "done" ? (
-              <ul className="grid grid-cols-1 gap-3">
-                {fileNames.map((name) => {
-                  const passages = Object.values(sample.sources).filter((p) => fileOf(p.ref) === name);
-                  return (
-                    <li key={name} className={cn("animate-[rise-in_340ms_var(--ease-soft)_both] border-l-2 pl-3 transition-colors duration-300", active === name ? "border-ink" : "border-line")}>
-                      <p className="font-mono text-[12px] leading-[18px] text-ink">{name}</p>
-                      <p className="mt-1 text-[13px] leading-[20px] text-ink-3">{sample.files[name]}</p>
-                      <p className="mt-2 text-[12px] text-ink-3">{t("Used in the answer")}</p>
-                      {passages.map((p) => (
-                        <p key={p.ref} className="mt-1 text-[13px] leading-[20px] text-ink-2">
-                          <span className="font-mono text-[11px] text-ink-3">p. {p.ref.split(" | ")[1]} </span>
-                          {p.text.split(p.highlight)[0]}
-                          <mark className="rounded-[3px] bg-mark px-0.5 text-ink">{p.highlight}</mark>
-                          {p.text.split(p.highlight)[1]}
-                        </p>
-                      ))}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-[13px] leading-[21px] text-ink-3">{t("Once the answer finishes, each file it used is listed here with what it contains and the passage taken from it.")}</p>
-            )}
-          </div>
-        </aside>
-      </div>
-
-      <div className="flex items-center gap-3 border-t border-line px-4 py-3">
+    <div className="flex h-[min(560px,calc(100dvh-9rem))] min-h-[440px] flex-col overflow-hidden rounded-[20px] bg-surface shadow-window">
+      <div className="flex shrink-0 items-center justify-between px-6 pt-5">
+        <span className="text-[13px] text-ink-3">{t("Sample workspace")}</span>
         <div className="flex gap-1" role="group" aria-label="Sample question">
           {askSamples.map((s, i) => (
             <button
               key={s.label}
               type="button"
               onClick={() => pick(i)}
-              aria-pressed={i === sampleIndex}
-              className={cn(
-                "h-8 rounded-[8px] px-3 text-[13px] transition-colors duration-150",
-                i === sampleIndex ? "bg-raised text-ink" : "text-ink-3 hover:text-ink",
-              )}
+              aria-pressed={i === index}
+              className={cn("h-8 rounded-[8px] px-3 text-[13px] transition-colors duration-150", i === index ? "bg-raised text-ink" : "text-ink-3 hover:text-ink")}
             >
               {s.label}
             </button>
           ))}
         </div>
-        <span className="hidden flex-1 truncate text-[13px] text-ink-3 sm:block">{t("Ask in English or Roman Urdu")}</span>
-        <span className="kbd ml-auto" aria-hidden="true">
-          <CornerDownLeft className="size-3.5" strokeWidth={1.5} />
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 pb-6 pt-6" aria-live="polite">
+        <div className="flex justify-end">
+          <p className="max-w-[88%] rounded-[16px] rounded-br-[6px] bg-ink px-4 py-2.5 text-[15px] leading-[24px] text-on-ink">
+            {question}
+            {state === "typing" && <span className="ml-px inline-block h-4 w-px translate-y-[3px] bg-on-ink/70" aria-hidden="true" />}
+            &#8203;
+          </p>
+        </div>
+
+        <div>
+          {state === "searching" && <p className="text-[14px] leading-[26px] text-ink-3">{t("Searching your documents")}</p>}
+          {(state === "streaming" || state === "done") && <p className="text-[16px] leading-[27px] text-ink">{answer}</p>}
+
+          {state === "done" && (
+            <div className={cn("mt-5", !settled && "animate-[rise-in_340ms_var(--ease-soft)_both]")}>
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-[13px] font-medium text-ink">{t("Sources")}</p>
+                <p className="font-mono text-[12px] text-ink-3">{sample.meta}</p>
+              </div>
+              <ul className="mt-3 grid gap-2">
+                {files.map((name) => {
+                  const mine = passages.filter((p) => fileOf(p.ref) === name);
+                  const isOpen = open === name;
+                  const panel = `source-${index}-${name.replace(/[^a-z0-9]/gi, "")}`;
+                  return (
+                    <li key={name} className="overflow-hidden rounded-[12px] bg-raised">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={panel}
+                        onClick={() => setOpen(isOpen ? null : name)}
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-hover"
+                      >
+                        <FileText className="size-4 shrink-0 text-accent" strokeWidth={1.5} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{name}</span>
+                        <span className="shrink-0 font-mono text-[12px] text-ink-3">p. {mine.map((p) => pageOf(p.ref)).join(", ")}</span>
+                        <ChevronDown className={cn("size-4 shrink-0 text-ink-3 transition-transform duration-300 ease-soft", isOpen && "rotate-180")} strokeWidth={1.5} />
+                      </button>
+                      <div
+                        className="grid transition-[grid-template-rows] duration-300 ease-soft"
+                        style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
+                      >
+                        <div className="min-h-0 overflow-hidden" id={panel} inert={!isOpen}>
+                          <div className="space-y-3 px-4 pb-3.5">
+                            <p className="text-[13px] leading-[20px] text-ink-3">{sample.files[name]}</p>
+                            {mine.map((p) => (
+                              <p key={p.ref} className="border-l-2 border-accent/40 pl-3 text-[13px] leading-[21px] text-ink-2">
+                                <span className="font-mono text-[11px] text-ink-3">p. {pageOf(p.ref)} </span>
+                                {p.text.split(p.highlight)[0]}
+                                <mark className="rounded-[3px] bg-mark px-0.5 text-ink">{p.highlight}</mark>
+                                {p.text.split(p.highlight)[1]}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div aria-hidden="true" className="mx-4 mb-4 flex h-12 shrink-0 items-center justify-between rounded-[12px] bg-raised pl-4 pr-1.5">
+        <span className="text-[15px] text-ink-3">{t("Ask in English or Roman Urdu")}</span>
+        <span className="grid size-9 place-items-center rounded-[10px] bg-ink text-on-ink">
+          <ArrowUp className="size-4" strokeWidth={1.75} />
         </span>
       </div>
     </div>

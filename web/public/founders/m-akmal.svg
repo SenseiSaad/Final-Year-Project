@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 750" role="img" aria-label="Demo portrait for M Akmal">
+  <title>Demo portrait for M Akmal</title>
+  <rect width="600" height="750" fill="#c8ced8"/>
+  <circle cx="470" cy="150" r="190" fill="#ffffff" opacity="0.05"/>
+  <path d="M60 750 C 70 560 170 500 300 500 C 430 500 530 560 540 750 Z" fill="#3c4656"/>
+  <path d="M255 430 L345 430 L352 520 Q300 560 248 520 Z" fill="#b98d6e" opacity="0.88"/>
+  <ellipse cx="300" cy="330" rx="112" ry="135" fill="#b98d6e"/>
+  <path d="M190 300 C 196 214 252 186 304 186 C 368 186 414 224 410 304 C 380 270 340 258 300 258 C 254 258 214 272 190 300 Z" fill="#1d1712"/>
+  <path d="M196 350 C 204 440 250 470 300 470 C 350 470 396 440 404 350 C 380 410 340 420 300 420 C 260 420 220 410 196 350 Z" fill="#1d1712"/>
+  <path d="M240 520 Q300 585 360 520" fill="none" stroke="#000" stroke-opacity="0.12" stroke-width="6"/>
+</svg>

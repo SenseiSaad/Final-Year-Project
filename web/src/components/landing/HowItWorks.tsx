@@ -56,11 +56,11 @@ export function HowItWorks() {
         <SectionHead id="how-title" title="From files to answers you can verify" />
         <ol data-steps className="relative mt-16 grid gap-12 md:grid-cols-3 md:gap-8">
           <span aria-hidden="true" className="absolute left-0 right-0 top-5 hidden h-px bg-line md:block" />
-          <span aria-hidden="true" data-progress className="absolute left-0 right-0 top-5 hidden h-px bg-ink md:block" />
+          <span aria-hidden="true" data-progress className="absolute left-0 right-0 top-5 hidden h-px bg-accent md:block" />
           {steps.map((step, i) => (
             <li key={step.title} data-reveal className="group relative">
               <div className="flex items-center gap-3">
-                <span className="relative grid size-10 place-items-center rounded-[10px] border border-line-strong bg-bg text-ink transition-colors duration-300 ease-soft group-hover:bg-ink group-hover:text-on-ink">
+                <span className="relative grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface text-accent transition-colors duration-300 ease-soft group-hover:bg-ink group-hover:text-on-ink">
                   <step.icon className="size-[18px]" strokeWidth={1.5} />
                 </span>
                 <span className="bg-bg pr-3 font-mono text-[12px] text-ink-3">0{i + 1}</span>

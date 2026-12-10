@@ -54,6 +54,83 @@
   color-scheme: dark;
 }
 
+/*
+  Brand palette "Midnight and silver", used on the public site and the sign-in pages only.
+  It switches on while a .brand element is on the page, so the workspace keeps its own palette.
+  Light: porcelain white with navy ink. Dark: blue-black with silver ink.
+  Accents stay close to the neutrals: steel navy, silver, and oxblood for a few small details.
+*/
+:root {
+  --accent: var(--ink);
+  --accent-soft: var(--mark);
+  --navy: var(--ink);
+  --silver: var(--ink-3);
+  --oxblood: var(--danger);
+  --oxblood-soft: var(--danger-soft);
+  --btn-sheen: none;
+  --wave-ring: var(--ink);
+}
+
+:root:has(.brand) {
+  --bg: #fafbfc;
+  --deep: #f1f3f7;
+  --surface: #ffffff;
+  --raised: #edf0f5;
+  --hover: #e4e8ef;
+  --line: rgb(11 19 36 / 0.09);
+  --line-strong: rgb(11 19 36 / 0.17);
+  --ink: #0b1324;
+  --ink-2: #45506a;
+  --ink-3: #697389;
+  --on-ink: #ffffff;
+  --ink-hover: #1c2846;
+  --ok: #1d6b4a;
+  --mark: rgb(31 51 88 / 0.1);
+  --accent: #1f3358;
+  --accent-soft: rgb(31 51 88 / 0.08);
+  --navy: #1f3358;
+  --silver: #8b95a8;
+  --oxblood: #6e1f27;
+  --oxblood-soft: rgb(110 31 39 / 0.08);
+  --btn-sheen: linear-gradient(180deg, #26365a 0%, #0b1324 100%);
+  --wave-ring: #26395f;
+  --field-alpha: 0.18;
+  --shadow-window: 0 1px 2px rgb(11 19 36 / 0.05), 0 32px 64px -32px rgb(11 19 36 / 0.3);
+}
+
+[data-theme="dark"]:has(.brand) {
+  --bg: #06080d;
+  --deep: #04060a;
+  --surface: #0a0e16;
+  --raised: #101622;
+  --hover: #172030;
+  --line: rgb(196 206 222 / 0.09);
+  --line-strong: rgb(196 206 222 / 0.17);
+  --ink: #e8ecf2;
+  --ink-2: #a2abbb;
+  --ink-3: #7a8497;
+  --on-ink: #06080d;
+  --ink-hover: #ffffff;
+  --ok: #7fcfa6;
+  --mark: rgb(159 176 204 / 0.16);
+  --accent: #a9b8d2;
+  --accent-soft: rgb(159 176 204 / 0.1);
+  --navy: #22365c;
+  --silver: #c3cad6;
+  --oxblood: #8c2632;
+  --oxblood-soft: rgb(140 38 50 / 0.16);
+  --btn-sheen: linear-gradient(180deg, #ffffff 0%, #c4ccd8 100%);
+  --wave-ring: #d5dbe5;
+  --field-alpha: 0.32;
+  --backdrop: rgb(2 4 8 / 0.66);
+  --shadow-window: 0 0 0 1px rgb(196 206 222 / 0.04), 0 40px 80px -40px rgb(0 0 0 / 0.95);
+}
+
+.brand {
+  background: var(--bg);
+  color: var(--ink);
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-deep: var(--deep);
@@ -71,6 +148,12 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-mark: var(--mark);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-navy: var(--navy);
+  --color-silver: var(--silver);
+  --color-oxblood: var(--oxblood);
+  --color-oxblood-soft: var(--oxblood-soft);
 
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -303,7 +386,71 @@
   }
 }
 
-/* ---- Theme switch: the new theme floods in from the button as a liquid edge ---- */
+/* ---- Brand surfaces (public site and sign-in pages) ---- */
+@layer components {
+  /* Silver or navy metal on display type */
+  .text-metal {
+    color: var(--ink);
+  }
+
+  /* A borderless card: a tonal step from the page, no outline */
+  .edge-card {
+    position: relative;
+    border-radius: 20px;
+    background: var(--surface);
+  }
+
+}
+
+/* Primary buttons on brand surfaces get a soft metal finish */
+.brand .btn-primary {
+  background-image: var(--btn-sheen);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 1px 2px rgb(0 0 0 / 0.12);
+}
+.brand .btn-primary:hover {
+  background-image: none;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes scan {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(var(--scan-distance, 96px));
+  }
+}
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/*
+  ---- Theme switch: an eclipse ----
+  The old page dims while the new theme opens as a circle from the button. Two light rings ride the edge and a
+  short flare lights the button. The rings are one layer named for the view transition, so it draws above both
+  snapshots, and it exists only in the new state.
+*/
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -314,6 +461,52 @@
 }
 ::view-transition-new(root) {
   z-index: 2;
+}
+@property --wave-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --wave-r2 {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --wave-flare {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.theme-wave {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  view-transition-name: theme-wave;
+  --ring: var(--wave-ring);
+  background:
+    radial-gradient(circle at var(--wave-x) var(--wave-y), color-mix(in srgb, var(--ring) 70%, transparent), transparent var(--wave-flare)),
+    radial-gradient(
+      circle at var(--wave-x) var(--wave-y),
+      transparent calc(var(--wave-r) - 34px),
+      color-mix(in srgb, var(--ring) 22%, transparent) calc(var(--wave-r) - 10px),
+      var(--ring) calc(var(--wave-r) - 1.5px),
+      transparent var(--wave-r)
+    ),
+    radial-gradient(
+      circle at var(--wave-x) var(--wave-y),
+      transparent calc(var(--wave-r2) - 2px),
+      color-mix(in srgb, var(--ring) 55%, transparent) calc(var(--wave-r2) - 1px),
+      transparent var(--wave-r2)
+    );
+}
+::view-transition-group(theme-wave) {
+  z-index: 3;
+  animation: none;
+}
+::view-transition-new(theme-wave),
+::view-transition-old(theme-wave) {
+  animation: none;
 }
 
 /* ---- Lenis smooth scrolling ---- */

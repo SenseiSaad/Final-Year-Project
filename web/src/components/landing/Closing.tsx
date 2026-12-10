@@ -19,7 +19,7 @@ export function Closing() {
         <LiquidField scale={1.2} lines={11} />
       </div>
       <div className="container-page flex flex-col items-center text-center">
-        <h2 id="closing-title" data-reveal className="display text-[40px] sm:text-[64px] lg:text-[80px]">
+        <h2 id="closing-title" data-reveal className="display text-metal pb-2 text-[40px] sm:text-[64px] lg:text-[80px]">
           {t("Try it with your own test files")}
         </h2>
         <p data-reveal className="lead mt-6 text-center">

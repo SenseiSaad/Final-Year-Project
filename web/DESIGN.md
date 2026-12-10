@@ -4,10 +4,24 @@ Next.js 16 (App Router), React 19, Tailwind 4, GSAP. Read `node_modules/next/dis
 
 ## Direction
 
+These rules apply to the workspace. The public site and sign-in pages follow them too, with the exceptions in "Brand surfaces" below.
+
 - Product: a private document assistant for one team. Answers come only from files each person may open, with the source attached, and every action is written to a tamper-evident log.
 - Character: calm, exact, accountable. The place it belongs to is a records room.
 - Two themes only. **Liquid black** (dark) and its opposite, **white** (light). No accent colour: the ink colour is the accent. Primary buttons invert (ink fill, page-coloured text).
 - The one signature detail is the citation tag: `Cite` / `.cite`, a hairline-boxed mono label such as `leave-policy.pdf | 3`. Use it wherever a source is named, and nowhere else.
+
+## Brand surfaces: public site
+
+The public site (`app/(site)`) wraps its content in a `.brand` element. The sign-in pages (`app/(auth)`) keep the original black and white look. While one is on the page, `:root:has(.brand)` in `globals.css` swaps in the **Midnight and silver** palette. The workspace has no `.brand` element and keeps the rules below unchanged.
+
+- Palette: blue-black and porcelain neutrals, silver ink in dark, navy ink in light. Accents stay close to the neutrals: `accent` (steel navy / silver blue), `navy`, `silver`, and `oxblood` for a few small details only (live dots, refusals, target markers, absences). No yellow, bright blue or bright red.
+- Extra tokens: `bg-accent`, `bg-accent-soft`, `text-accent`, `bg-navy`, `text-silver`, `text-oxblood`, `bg-oxblood-soft`.
+- Allowed here, and only here: tonal gradients inside the palette, `.text-metal` on display type and key numbers, `.aurora` drifting light behind a section, `.edge-card` borderless cards that sit one tone off the page, the `.marquee` strip, and slow looping decoration (aurora, marquee). Primary buttons get a metal finish through `.brand .btn-primary`. No grid lines, no capsule labels above headings, and no outlines on cards.
+- Still not allowed: neon, emoji, sparkle, coloured glows on text, italic emphasis.
+- Every loop stops for reduced motion (the global `prefers-reduced-motion` rule) and decorative pictures are `aria-hidden`.
+- Theme switch: the eclipse in `components/theme/useLiquidTheme.ts`. The new theme opens as a circle from the button while the old page dims, and two light rings plus a flare ride the edge (`.theme-wave`, drawn inside the view transition). Instant for reduced motion or browsers without view transitions.
+- The previous all-black design is kept on the git branch `black_frontend`. To look at it: `git switch black_frontend`. To bring one file back: `git checkout black_frontend -- <path>`.
 
 ## Tokens (Tailwind class names)
 

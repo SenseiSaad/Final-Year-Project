@@ -9,12 +9,14 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
   return (
     <LanguageProvider>
       <SiteSearchProvider>
-        <SmoothScroll />
-        <Nav />
-        <main id="main" tabIndex={-1}>
-          {children}
-        </main>
-        <Footer />
+        <div className="brand min-h-dvh">
+          <SmoothScroll />
+          <Nav />
+          <main id="main" tabIndex={-1}>
+            {children}
+          </main>
+          <Footer />
+        </div>
       </SiteSearchProvider>
     </LanguageProvider>
   );

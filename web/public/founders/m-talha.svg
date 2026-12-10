@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 750" role="img" aria-label="Demo portrait for M Talha">
+  <title>Demo portrait for M Talha</title>
+  <rect width="600" height="750" fill="#3a4558"/>
+  <circle cx="470" cy="150" r="190" fill="#ffffff" opacity="0.05"/>
+  <path d="M60 750 C 70 560 170 500 300 500 C 430 500 530 560 540 750 Z" fill="#1a2230"/>
+  <path d="M255 430 L345 430 L352 520 Q300 560 248 520 Z" fill="#d2ad8f" opacity="0.88"/>
+  <ellipse cx="300" cy="330" rx="112" ry="135" fill="#d2ad8f"/>
+  <path d="M186 330 C 170 220 236 172 300 172 C 372 172 430 214 414 330 C 410 280 380 236 300 230 C 230 234 194 276 186 330 Z" fill="#2a211b"/>
+  <g fill="none" stroke="#10141c" stroke-width="7"><rect x="220" y="312" width="66" height="48" rx="14"/><rect x="314" y="312" width="66" height="48" rx="14"/><path d="M286 330 L314 330"/></g>
+  <path d="M240 520 Q300 585 360 520" fill="none" stroke="#000" stroke-opacity="0.12" stroke-width="6"/>
+</svg>

@@ -14,7 +14,7 @@ from django.utils import timezone
 from .models import RefreshToken, PasswordResetToken
 
 ACCESS_TTL = 15 * 60
-REFRESH_TTL = 14 * 24 * 3600
+REFRESH_TTL = 12 * 3600
 RESET_TTL = 3600
 INVITE_TTL = 72 * 3600
 ACCESS_COOKIE, REFRESH_COOKIE = "dt_access", "dt_refresh"

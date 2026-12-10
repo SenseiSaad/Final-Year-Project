@@ -3,7 +3,6 @@
 import { ArrowUp, Maximize2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { Mark } from "@/components/site/Logo";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Modal } from "@/components/ui/Modal";
 import { buttonStyles } from "@/components/ui/Button";
@@ -103,7 +102,7 @@ function Conversation({ chat, expanded, onToggle }: { chat: ReturnType<typeof us
 
   return (
     <div className={cn("flex min-h-0 flex-col", expanded ? "h-full" : "h-[420px]")}>
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
+      <div className="flex h-12 shrink-0 items-center justify-between px-5">
         <span className="text-[13px] font-medium">Ask your documents</span>
         <div className="flex items-center gap-1">
           <TransitionLink href="/workspace/chat" className="hidden h-8 items-center rounded-[8px] px-2.5 text-[13px] text-ink-3 hover:bg-hover hover:text-ink sm:inline-flex">
@@ -125,36 +124,35 @@ function Conversation({ chat, expanded, onToggle }: { chat: ReturnType<typeof us
         {chat.turns.length === 0 && !chat.pending && (
           <p className="text-[14px] leading-[22px] text-ink-3">Ask a question about the files you uploaded. Each answer lists the files it came from.</p>
         )}
-        {chat.turns.map((turn, i) => (
-          <div key={i} className="flex gap-3">
-            {turn.role === "user" ? (
-              <span className="grid size-7 shrink-0 place-items-center rounded-[8px] border border-line-strong font-mono text-[12px]" aria-label="You">U</span>
-            ) : (
-              <Mark className="size-7 shrink-0" />
-            )}
-            <div className="min-w-0 flex-1 pt-0.5">
-              <p className={cn("whitespace-pre-wrap text-[15px] leading-[25px]", turn.role === "user" ? "text-ink" : turn.failed ? "text-danger" : "text-ink-2")}>{turn.text}</p>
+        {chat.turns.map((turn, i) =>
+          turn.role === "user" ? (
+            <div key={i} className="flex justify-end">
+              <p className="max-w-[88%] whitespace-pre-wrap rounded-[16px] rounded-br-[6px] bg-ink px-4 py-2.5 text-[15px] leading-[24px] text-on-ink">{turn.text}</p>
+            </div>
+          ) : (
+            <div key={i}>
+              <p className={cn("whitespace-pre-wrap text-[16px] leading-[27px]", turn.failed ? "text-danger" : "text-ink")}>{turn.text}</p>
               {turn.sources && turn.sources.length > 0 && (
-                <ul className="mt-3 flex flex-wrap gap-2" aria-label="Source files">
-                  {turn.sources.map((name) => (
-                    <li key={name} className="cite">{name}</li>
-                  ))}
-                </ul>
+                <div className="mt-4">
+                  <p className="text-[13px] font-medium text-ink">Sources</p>
+                  <ul className="mt-2 flex flex-wrap gap-2" aria-label="Source files">
+                    {turn.sources.map((name) => (
+                      <li key={name} className="cite">{name}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
-          </div>
-        ))}
+          ),
+        )}
         {chat.pending && (
-          <div className="flex gap-3">
-            <Mark className="size-7 shrink-0" />
-            <p className="min-w-0 flex-1 whitespace-pre-wrap pt-0.5 text-[15px] leading-[25px] text-ink-2">
-              {stripSourceMarkers(chat.stream) || <span className="font-mono text-[12px] text-ink-3">Searching documents you can open</span>}
-            </p>
-          </div>
+          <p className="whitespace-pre-wrap text-[16px] leading-[27px] text-ink">
+            {stripSourceMarkers(chat.stream) || <span className="text-[14px] text-ink-3">Searching your documents</span>}
+          </p>
         )}
       </div>
 
-      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t border-line p-3">
+      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 p-3">
         <label htmlFor={expanded ? "hero-chat-big" : "hero-chat"} className="sr-only">Your question</label>
         <textarea
           id={expanded ? "hero-chat-big" : "hero-chat"}
@@ -168,7 +166,7 @@ function Conversation({ chat, expanded, onToggle }: { chat: ReturnType<typeof us
             }
           }}
           placeholder="Ask in English or Roman Urdu"
-          className="max-h-32 min-h-10 flex-1 resize-none rounded-[10px] border border-line-strong bg-transparent px-3 py-2 text-[15px] leading-6 outline-none focus-visible:border-ink"
+          className="max-h-32 min-h-10 flex-1 resize-none rounded-[10px] bg-raised px-3 py-2 text-[15px] leading-6 outline-none placeholder:text-ink-3"
         />
         <button
           type="submit"
@@ -183,23 +181,14 @@ function Conversation({ chat, expanded, onToggle }: { chat: ReturnType<typeof us
   );
 }
 
-function Prompt({ access }: { access: "out" | "empty" }) {
+function Prompt() {
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line-strong bg-surface px-4 py-3">
-      <p className="min-w-0 flex-1 text-[14px] leading-[22px] text-ink-2">
-        {access === "out" ? "This is a sample. Create an account and upload a document to ask your own questions here." : "You are signed in. Upload your first document to start asking questions."}
-      </p>
-      {access === "out" ? (
-        <div className="flex gap-2">
-          <TransitionLink href="/login" className={buttonStyles({ variant: "secondary" })}>Sign in</TransitionLink>
-          <TransitionLink href="/signup" className={buttonStyles({})}>Create account</TransitionLink>
-        </div>
-      ) : (
-        <TransitionLink href="/workspace/documents?upload=1" className={buttonStyles({})}>
-          <Upload className="size-4" strokeWidth={1.5} />
-          Upload a document
-        </TransitionLink>
-      )}
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-surface px-4 py-3">
+      <p className="min-w-0 flex-1 text-[14px] leading-[22px] text-ink-2">You are signed in. Upload your first document to start asking questions.</p>
+      <TransitionLink href="/workspace/documents?upload=1" className={buttonStyles({})}>
+        <Upload className="size-4" strokeWidth={1.5} />
+        Upload a document
+      </TransitionLink>
     </div>
   );
 }
@@ -212,11 +201,11 @@ export function HeroChat() {
   if (access === "ready") {
     return (
       <>
-        <div className="overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
+        <div className="overflow-hidden rounded-[20px] bg-surface shadow-window">
           <Conversation chat={chat} expanded={false} onToggle={() => setBig(true)} />
         </div>
         <Modal open={big} onClose={() => setBig(false)} label="Chat" className="h-[min(760px,90dvh)] w-[min(960px,94vw)]">
-          <div className="h-full overflow-hidden rounded-[20px] border border-line-strong bg-surface shadow-window">
+          <div className="h-full overflow-hidden rounded-[20px] bg-surface shadow-window">
             <Conversation chat={chat} expanded onToggle={() => setBig(false)} />
           </div>
         </Modal>
@@ -229,7 +218,7 @@ export function HeroChat() {
   return (
     <>
       <AskPreview />
-      {access === "checking" ? <p className="mt-3 text-center text-[12px] text-ink-3 xl:text-left">Sample documents. Press a file name to see what was taken from it.</p> : <Prompt access={access} />}
+      {access === "empty" && <Prompt />}
     </>
   );
 }

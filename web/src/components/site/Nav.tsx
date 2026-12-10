@@ -18,8 +18,8 @@ import { Logo } from "./Logo";
 
 const links = [
   { id: "how", href: "/#how", label: "How it works" },
-  { id: "product", href: "/#product", label: "Product" },
-  { id: "workspace", href: "/#workspace", label: "Workspace" },
+  { id: "capabilities", href: "/#capabilities", label: "Why it matters" },
+  { id: "research", href: "/#research", label: "Research" },
   { id: "security", href: "/#security", label: "Security" },
   { id: "founders", href: "/founders", label: "Founders" },
   { id: "faq", href: "/#faq", label: "FAQ" },
@@ -103,7 +103,7 @@ export function Nav() {
               className="group relative whitespace-nowrap rounded-[8px] px-3 py-2 text-[14px] text-ink-2 transition-colors duration-150 hover:text-ink aria-[current=location]:text-ink"
             >
               {t(link.label)}
-              <span className="absolute inset-x-3 bottom-1 h-px origin-left scale-x-0 bg-ink transition-transform duration-300 ease-soft group-aria-[current=location]:scale-x-100" />
+              <span className="absolute inset-x-3 bottom-1 h-px origin-left scale-x-0 bg-accent transition-transform duration-300 ease-soft group-hover:scale-x-100 group-aria-[current=location]:scale-x-100" />
             </TransitionLink>
           ))}
         </nav>

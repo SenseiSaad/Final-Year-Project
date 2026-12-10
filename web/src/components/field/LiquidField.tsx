@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 
-import { useReducedMotion } from "@/components/motion/useReducedMotion";
 import { cn } from "@/lib/cn";
 
 /*
@@ -92,7 +91,8 @@ type Props = {
 export function LiquidField({ className, scale = 1.7, lines = 14, calm = [0, 1], strength = 1 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [calmX, calmY] = calm;
-  const reduced = useReducedMotion();
+  // Drawn once. The field does not animate, so no loop runs behind the text.
+  const reduced = true;
 
   useEffect(() => {
     const el = canvas.current;

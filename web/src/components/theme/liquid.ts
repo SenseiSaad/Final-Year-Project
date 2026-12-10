@@ -1,8 +1,6 @@
 /*
-  The liquid edge used when the theme changes. A closed blob grows from the button
-  until it covers the screen. The wobble swells mid-way and settles to a true circle,
-  so the last frame fully covers the viewport. Every frame has the same path
-  structure, which lets the browser interpolate between them.
+  The liquid edge used by page transitions. A closed blob whose wobble swells mid-way and settles to a true circle.
+  Every frame has the same path structure, which lets the browser interpolate between them.
 */
 
 const SIDES = 12;
@@ -27,22 +25,4 @@ export function blobPath(cx: number, cy: number, radius: number, wobble: number,
     d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
   }
   return `${d}Z`;
-}
-
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
-export function liquidKeyframes(x: number, y: number, farthestCorner: number, steps = 32): Keyframe[] {
-  const supportsPath = typeof CSS !== "undefined" && CSS.supports("clip-path", 'path("M0 0L1 1Z")');
-  const frames: Keyframe[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const radius = easeInOut(t) * farthestCorner * 1.14;
-    if (supportsPath) {
-      const wobble = 0.17 * Math.sin(Math.PI * t) ** 1.2;
-      frames.push({ offset: t, clipPath: `path("${blobPath(x, y, radius, wobble, t * 6.5)}")` });
-    } else {
-      frames.push({ offset: t, clipPath: `circle(${radius.toFixed(1)}px at ${x}px ${y}px)` });
-    }
-  }
-  return frames;
 }

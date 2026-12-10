@@ -30,7 +30,9 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <article className="container-page pb-24 pt-16 md:pb-32 md:pt-24">
+    <div className="relative isolate">
+      <PageBackdrop />
+      <article className="container-page pb-24 pt-16 md:pb-32 md:pt-24">
       <header className="max-w-[44rem] border-b border-line pb-10">
         <h1 data-split className="display text-[44px] sm:text-[64px]">
           {title}
@@ -47,6 +49,16 @@ export function LegalPage({
         </div>
       </div>
       <ScrollReveal />
-    </article>
+      </article>
+    </div>
+  );
+}
+
+/* Soft light and a drafting grid behind the top of a content page */
+export function PageBackdrop() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] overflow-hidden">
+      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-bg" />
+    </div>
   );
 }

@@ -32,7 +32,7 @@ export function Security({ maxFileMb }: { maxFileMb: number }) {
     {
       icon: FileText,
       title: "Supported files",
-      text: `PDF with a text layer, Word (.docx), Markdown and plain text, up to ${maxFileMb} MB each. Scanned PDFs need OCR first.`,
+      text: `PDF, Word (.docx), PowerPoint (.pptx), Markdown, plain text and images, up to ${maxFileMb} MB each. Scanned PDFs and images are read with Tesseract OCR.`,
     },
     {
       icon: UserRoundCog,
@@ -54,13 +54,13 @@ export function Security({ maxFileMb }: { maxFileMb: number }) {
         <ul className="grid gap-x-10 gap-y-12 sm:grid-cols-2">
           {items.map((item) => (
             <li key={item.title} data-reveal>
-              <span className="grid size-10 place-items-center rounded-[10px] border border-line-strong text-ink">
+              <span className="grid size-10 place-items-center rounded-[10px] bg-accent-soft text-accent">
                 <item.icon className="size-[18px]" strokeWidth={1.5} />
               </span>
               <h3 className="mt-5 text-[17px] font-medium tracking-[-0.005em]">{t(item.title)}</h3>
               <p className="mt-2 text-[14px] leading-[23px] text-ink-2">
                 {item.title === "Supported files" && lang === "ur"
-                  ? `Text layer wali PDF, Word (.docx), Markdown aur plain text, har ek ${maxFileMb} MB tak. Scanned PDFs ke liye pehle OCR zaroori hai.`
+                  ? `PDF, Word (.docx), PowerPoint (.pptx), Markdown, plain text aur images, har ek ${maxFileMb} MB tak. Scanned PDFs aur images Tesseract OCR se parhi jati hain.`
                   : t(item.text)}
               </p>
             </li>

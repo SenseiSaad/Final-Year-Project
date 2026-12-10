@@ -37,14 +37,14 @@ export function Roles() {
           title="Access follows the role"
           lead="Every question is checked against role, department and explicit grants before a single passage is searched."
         />
-        <div className="mt-14 grid overflow-hidden rounded-[20px] border border-line-strong md:grid-cols-3">
+        <div className="edge-card mt-14 grid overflow-hidden md:grid-cols-3">
           {roles.map((role) => (
             <article
               key={role.title}
               data-reveal
-              className="group border-line bg-surface p-7 transition-colors duration-300 ease-soft hover:bg-raised sm:p-9 [&:not(:last-child)]:border-b md:[&:not(:last-child)]:border-b-0 md:[&:not(:last-child)]:border-r"
+              className="group border-line bg-transparent p-7 transition-colors duration-300 ease-soft hover:bg-raised sm:p-9 [&:not(:last-child)]:border-b md:[&:not(:last-child)]:border-b-0 md:[&:not(:last-child)]:border-r"
             >
-              <role.icon className="size-5 text-ink" strokeWidth={1.5} />
+              <span className="grid size-10 place-items-center rounded-[10px] bg-accent-soft text-accent"><role.icon className="size-5" strokeWidth={1.5} /></span>
               <h3 className="mt-8 text-[20px] font-medium tracking-[-0.01em]">{t(role.title)}</h3>
               <p className="mt-3 text-[15px] leading-[25px] text-ink-2">{t(role.text)}</p>
               <ul className="tick-list mt-7 grid gap-2.5 border-t border-line pt-7 text-[14px] text-ink-2">
