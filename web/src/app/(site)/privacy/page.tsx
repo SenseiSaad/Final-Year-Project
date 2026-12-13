@@ -41,9 +41,8 @@ export default function PrivacyPage() {
 
       <h2 id="website">What this website collects</h2>
       <p>
-        This website is hosted by Vercel. Vercel receives and logs requests made to the site, including IP addresses,
-        as part of running it. The workspace itself is run by the DocuTrust Django server, which stores account and
-        workspace data in a managed Postgres database.
+        The website and the workspace are served by the DocuTrust application server, which stores account and
+        workspace data in a Postgres database.
       </p>
 <h3>Cookies and browser storage</h3>
       <ul>
@@ -67,15 +66,14 @@ export default function PrivacyPage() {
       </p>
       <h3>Server logs</h3>
       <p>
-        Our host and application server may record the IP address, time and page of each request for troubleshooting
-        and security. We keep our own server logs for up to 30 days. Vercel keeps its own request logs under its
-        privacy policy. Logs are not combined with form data or used to profile visitors.
+        The application server may record the IP address, time and page of each request for troubleshooting
+        and security. We keep our own server logs for up to 30 days. Logs are not combined with form data or used to profile visitors.
       </p>
 
       <h2 id="use">How we use your information</h2>
       <ul>
         <li>To create your account and run your workspace.</li>
-        <li>To run the website and keep it secure, including through Vercel and the application server.</li>
+        <li>To run the website and keep it secure, through the application server.</li>
       </ul>
       <p>
         We do not sell, rent or share your details, and we do not add you to a newsletter. We handle form data because

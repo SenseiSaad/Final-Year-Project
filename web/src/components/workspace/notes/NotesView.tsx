@@ -15,6 +15,7 @@ import { errorMessage, formatWhen, type Note } from "@/lib/workspace-api";
 
 import { ConfirmModal, EmptyState, ErrorNote, Skeleton } from "../ui";
 import { useWorkspace } from "../WorkspaceContext";
+import MorphPopover from "@/components/kokonutui/morph-popover";
 
 gsap.registerPlugin(useGSAP);
 
@@ -141,6 +142,16 @@ function NotesWorkspace({
     }
   }
 
+  // Quick capture from the popover: saves the text as a note without leaving the one being edited
+  async function quickAdd(text: string) {
+    try {
+      const res = await request<{ note: Note }>("/notes/", { method: "POST", json: { title: "", body: text } });
+      setData((prev) => sortNotes([res.note, ...(prev ?? [])]));
+    } catch (failure) {
+      notify(errorMessage(failure), "error");
+      throw failure;
+    }
+  }
   // "New note" from the search bar: create one as soon as the page opens
   const started = useRef(false);
   useEffect(() => {
@@ -216,10 +227,15 @@ function NotesWorkspace({
       <section aria-label="Notes" className={cn("flex min-h-0 flex-col border-line lg:border-r", showEditor && "max-lg:hidden")}>
         <div className="flex items-center justify-between gap-3 px-5 pb-4 pt-6 sm:px-6">
           <h1 className="font-serif text-[30px] leading-none tracking-[-0.02em]">Notes</h1>
-          <Button size="sm" onClick={() => create()}>
-            <Plus className="size-4" strokeWidth={1.5} />
-            New note
-          </Button>
+          <MorphPopover
+            label="New note"
+            icon={<Plus className="size-4" strokeWidth={1.5} />}
+            placeholder="Write a note"
+            sentLabel="Saved"
+            align="end"
+            width={300}
+            onSubmit={quickAdd}
+          />
         </div>
         <div className="relative px-5 pb-4 sm:px-6">
           <Search className="pointer-events-none absolute left-8 top-1/2 size-4 -translate-y-[calc(50%+8px)] text-ink-3 sm:left-9" strokeWidth={1.5} />

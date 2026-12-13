@@ -47,9 +47,8 @@ export const ownership: { area: string; owner: Founder["id"] }[] = [
   { area: "Forms, letters and Word downloads", owner: "saad" },
   { area: "Workspace screens and wording", owner: "akmal" },
   { area: "Team chat and the AI helper in rooms", owner: "akmal" },
-  { area: "Onboarding, pricing and this website", owner: "akmal" },
+  { area: "Onboarding and this website", owner: "akmal" },
   { area: "Roles, permissions and the reporting line", owner: "talha" },
   { area: "The tamper-evident audit log", owner: "talha" },
-  { area: "Deployment on Vercel and AWS", owner: "talha" },
   { area: "Tests, evaluation and alarms", owner: "talha" },
 ];

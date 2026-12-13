@@ -3,6 +3,7 @@
 import { CircleAlert, type LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
+import HoldButton from "@/components/kokonutui/hold-button";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
@@ -121,13 +122,20 @@ export function ConfirmModal({
       <div className="rounded-[18px] border border-line-strong bg-surface p-6 shadow-window">
         <h2 className="text-[18px] font-medium">{title}</h2>
         <p className="mt-2 text-[14px] leading-[22px] text-ink-2">{text}</p>
+        {danger && <p className="mt-2 text-[13px] leading-[20px] text-ink-3">This is permanent. Press and hold the button to confirm.</p>}
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant={danger ? "danger" : "primary"} loading={busy} onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
+          {danger ? (
+            <HoldButton variant="red" disabled={busy} holdingLabel="Keep holding" completeLabel="Deleted" onHoldComplete={onConfirm}>
+              {`Hold to ${confirmLabel.toLowerCase()}`}
+            </HoldButton>
+          ) : (
+            <Button variant="primary" loading={busy} onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+          )}
         </div>
       </div>
     </Modal>

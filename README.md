@@ -5,6 +5,8 @@ English or Roman Urdu and get answers with sources. The assistant also drafts em
 with the person's profile, books meetings (Google Calendar and email confirmations), tracks attendance with a QR code,
 runs team chat, and keeps a tamper-evident audit log.
 
+This is an independent academic prototype, not affiliated with any commercial product.
+
 ## Repository layout
 
 | Folder | What it holds |

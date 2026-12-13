@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 
 import { useTransitionRouter } from "@/components/motion/TransitionProvider";
+import HoldButton from "@/components/kokonutui/hold-button";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
@@ -130,8 +131,9 @@ function DangerZone({ settings }: { settings: Settings }) {
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  async function remove(e: FormEvent) {
-    e.preventDefault();
+  async function remove(e?: FormEvent) {
+    e?.preventDefault();
+    if (busy || confirmName !== settings.name || !password) return;
     setBusy(true);
     setError(null);
     try {
@@ -160,7 +162,7 @@ function DangerZone({ settings }: { settings: Settings }) {
       </div>
       {exportError && <div className="mt-3"><ErrorNote message={exportError} /></div>}
       <Modal open={open} onClose={() => !busy && setOpen(false)} label="Delete workspace" className="top-[14vh] mt-0 w-[min(460px,calc(100vw-24px))]">
-        <form onSubmit={remove} className="rounded-[18px] border border-line-strong bg-surface p-6 shadow-window">
+        <form onSubmit={(e) => e.preventDefault()} className="rounded-[18px] border border-line-strong bg-surface p-6 shadow-window">
           <h2 className="text-[18px] font-medium">Delete “{settings.name}”?</h2>
           <p className="mt-2 text-[14px] leading-[22px] text-ink-2">Everything in it is deleted for everyone, and nobody can sign in to it again. Type the workspace name and your password to confirm.</p>
           <div className="mt-5 grid gap-4">
@@ -176,9 +178,9 @@ function DangerZone({ settings }: { settings: Settings }) {
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button type="submit" variant="danger" loading={busy} disabled={confirmName !== settings.name || !password}>
-              Delete everything
-            </Button>
+            <HoldButton variant="red" disabled={busy || confirmName !== settings.name || !password} holdingLabel="Keep holding" completeLabel="Deleted" onHoldComplete={() => void remove()}>
+              Hold to delete everything
+            </HoldButton>
           </div>
         </form>
       </Modal>

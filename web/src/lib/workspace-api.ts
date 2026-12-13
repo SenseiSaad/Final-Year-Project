@@ -10,14 +10,10 @@
 export const DEMO_PERSONA = "";
 const GUARD = { "X-Requested-With": "docutrust" };
 
-/* In development the API lives on the same machine as the page. Browsers treat localhost and 127.0.0.1 as different
-   sites and will not send the sign-in cookie between them, so the API address uses whichever name the page was opened with. */
-function developmentApi() {
-  const host = typeof window !== "undefined" && window.location.hostname === "localhost" ? "localhost" : "127.0.0.1";
-  return `http://${host}:8300`;
-}
-
-export const API_BASE = (process.env.NEXT_PUBLIC_WORKSPACE_API_URL ?? (process.env.NODE_ENV === "development" ? developmentApi() : "")).replace(/\/+$/, "");
+/* Requests stay on this site's /api/workspace/ path. The proxy in src/proxy.ts forwards them to Django and adds
+   X-Origin-Verify, which Django requires. Calling Django directly from the browser gets "Forbidden". Set
+   NEXT_PUBLIC_WORKSPACE_API_URL only when the API is deliberately reachable from the browser. */
+export const API_BASE = (process.env.NEXT_PUBLIC_WORKSPACE_API_URL ?? "").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;

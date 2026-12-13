@@ -13,7 +13,6 @@ const groups = [
       { href: "/#capabilities", label: "Why it matters" },
       { href: "/#architecture", label: "How a question is answered" },
       { href: "/#research", label: "Research" },
-      { href: "/pricing", label: "Pricing" },
     ],
   },
   {
